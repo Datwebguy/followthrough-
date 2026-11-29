@@ -92,6 +92,12 @@ summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none}summary::-
 .nav .fab{width:54px;height:54px;border-radius:18px;background:var(--accent);color:#fff;display:grid;place-items:center;margin-top:-20px;box-shadow:0 12px 22px -10px rgba(255,90,31,.8)}
 .nav .fab .i{width:22px;height:22px}
 .side{display:none}
+.strip.four{grid-template-columns:repeat(4,1fr)}.strip.four b{font-size:20px}.strip.four span{font-size:11px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+.chip-btn{min-height:0;padding:7px 11px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line-2);font-weight:500;font-size:13px;text-align:left}
+.chip-btn:hover{background:#fff;filter:none}
+.conns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0}.conns span{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--mono);color:var(--soft);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 10px}
+.conns em{font-style:normal;color:var(--faint)}.live{width:7px;height:7px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.15)}
 .pane-list{display:none}
 #waking{position:fixed;left:16px;right:16px;bottom:90px;z-index:20;max-width:420px;margin:0 auto;background:var(--ink);color:#fff;border-radius:14px;padding:12px 16px;text-align:center;font-size:14px}
 [hidden]{display:none!important}
@@ -113,14 +119,14 @@ summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none}summary::-
 `;
 
 // `shell` adds the signed-in frame: sidebar on wide screens, top bar and bottom bar on phones.
-export function page(title, body, { refresh = 0, shell = null, solo = false } = {}) {
+export function page(title, body, { refresh = 0, shell = null, solo = false, publicNav = false } = {}) {
   const frame = shell ? `
 <div class="top"><a class="logo" href="/">${mark(28)}<span class="wm">followthrough</span></a><a class="av" href="/settings" aria-label="You">${esc(shell.initials)}</a></div>
 <aside class="side"><a class="logo" href="/" style="padding:4px 8px 18px">${mark(28)}<span class="wm">followthrough</span></a>
 <a class="sn${shell.active === 'cases' ? ' on' : ''}" href="/">${icon('inbox')}Cases${shell.needs ? `<em>${shell.needs}</em>` : ''}</a>
 <a class="sn${shell.active === 'new' ? ' on' : ''}" href="/new">${icon('plus')}New case</a>
 <a class="sn${shell.active === 'you' ? ' on' : ''}" href="/settings">${icon('user')}You</a>
-<div class="bottom"><div class="who">${esc(shell.email)}</div><form method="post" action="/signout"><input type="hidden" name="csrf" value="${esc(shell.csrf)}"><button class="ghost wide" type="submit">${icon('log-out')}Sign out</button></form></div></aside>` : `<div class="top" style="display:flex"><a class="logo" href="/signin">${mark(28)}<span class="wm">followthrough</span></a></div>`;
+<div class="bottom">${shell.conns || ''}<div class="who" style="margin-top:10px">${esc(shell.email)}</div><form method="post" action="/signout"><input type="hidden" name="csrf" value="${esc(shell.csrf)}"><button class="ghost wide" type="submit">${icon('log-out')}Sign out</button></form></div></aside>` : `<div class="top" style="display:flex"><a class="logo" href="/">${mark(28)}<span class="wm">followthrough</span></a>${publicNav ? '<a class="btn ghost" href="/signin" style="min-height:38px;padding:6px 14px">Sign in</a>' : ''}</div>`;
   const nav = shell ? `<nav class="nav"><a class="${shell.active === 'cases' ? 'on' : ''}" href="/">${icon('inbox')}Cases</a><a href="/new" aria-label="New case"><span class="fab">${icon('plus')}</span></a><a class="${shell.active === 'you' ? 'on' : ''}" href="/settings">${icon('user')}You</a></nav>` : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

@@ -18,7 +18,8 @@ const gateway = createGateway();
 const mailer = createMailer({ gateway });
 const writer = createWriter({ gateway });
 const jobs = createJobs({ db, lease: withLease });
-const app = createApp({ db, jobs, mailer, writer, lease: withLease, uploadsDir: join(dataDir, 'uploads') });
+const app = createApp({ db, jobs, mailer, writer, lease: withLease, uploadsDir: join(dataDir, 'uploads'),
+  connectors: async () => (await gateway.connections()).map((c) => c.provider) });
 
 // 0.0.0.0 so the Sprite's web address can reach it.
 serve({ fetch: app.fetch, hostname: '0.0.0.0', port }, () => {

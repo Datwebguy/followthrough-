@@ -4,11 +4,19 @@ import { makeApp, openForm, post, requestCode, signIn, tick, cookieValue, OWNER,
 
 const norm = (html) => html.replace(/value="[^"]*"/g, 'value=""');
 
-test('a signed-out visit to the home page goes to sign-in', async () => {
+test('a signed-out visit shows the front page; private pages go to sign-in', async () => {
   const { app } = makeApp();
   const res = await app.request('/');
-  assert.equal(res.status, 303);
-  assert.equal(res.headers.get('location'), '/signin');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Try it now/);
+  assert.match(html, /href="\/signin"/);
+  for (const p of ['/new', '/settings', '/cases/1', '/?tab=waiting']) {
+    const r = await app.request(p);
+    if (p === '/?tab=waiting') { assert.equal(r.status, 200); continue; } // still the front page
+    assert.equal(r.status, 303, p);
+    assert.equal(r.headers.get('location'), '/signin');
+  }
 });
 
 test('signed-out actions are refused, not redirected', async () => {
@@ -148,7 +156,7 @@ test('signed in, the home page opens; signed-in actions need the CSRF token', as
   const ok = await post(ctx.app, '/signout', { csrf }, cookie);
   assert.equal(ok.status, 303);
   const after = await ctx.app.request('/', { headers: { cookie } });
-  assert.equal(after.status, 303);
+  assert.match(await after.text(), /Try it now/); // signed out: the front page, not the cases
 });
 
 test('the sign-in forms need their own token', async () => {
@@ -165,7 +173,7 @@ test('a session ends after 30 days', async () => {
   const ctx = makeApp();
   const { cookie } = await signIn(ctx);
   ctx.clock.t += 31 * 24 * 3600_000;
-  const res = await ctx.app.request('/', { headers: { cookie } });
+  const res = await ctx.app.request('/settings', { headers: { cookie } });
   assert.equal(res.status, 303);
 });
 

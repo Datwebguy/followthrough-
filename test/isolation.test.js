@@ -97,9 +97,9 @@ test('each person\'s own work stays theirs: B\'s case never appears for A', asyn
 
 test('a signed-out visitor gets nothing at all', async () => {
   const { ctx, id, proof } = await setup();
-  for (const p of ['/', `/cases/${id}`, `/cases/${id}/proof/${proof}`, '/settings']) {
+  for (const p of ['/', '/try', '/demo', `/cases/${id}`, `/cases/${id}/proof/${proof}`, '/settings']) {
     const res = await ctx.app.request(p);
-    assert.equal(res.status, 303, p);
+    assert.equal(res.status, ['/', '/try', '/demo'].includes(p) ? 200 : 303, p);
     noSecrets(await res.text(), p);
   }
 });

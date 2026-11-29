@@ -18,6 +18,8 @@ import { createDrafts } from './drafts.js';
 import { createMailSync } from './mailsync.js';
 import { createNotify } from './notify.js';
 import { createTimers } from './timers.js';
+import { createTry } from './trymode.js';
+import { landingPage, tryStartPage, tryRunPage, connectorLine } from './public.js';
 
 const SESSION_COOKIE = '__Host-ft';
 // Per person, so one account can't misuse the service or run up costs.
@@ -29,10 +31,10 @@ const appJs = readFileSync(join(here, 'assets', 'app.js'), 'utf8');
 const cookieBase = { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' };
 
 // Pages anyone may open. Everything else needs a signed-in session.
-const OPEN_GET = (p) => p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js' || p.startsWith('/assets/fonts/') || p === '/favicon.svg';
-const OPEN_POST = (p) => p === '/signin' || p === '/signin/code' || p === '/hooks/email' || p === '/hooks/tick';
+const OPEN_GET = (p) => p === '/' || p === '/try' || /^\/try\/[\w-]+$/.test(p) || p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js' || p.startsWith('/assets/fonts/') || p === '/favicon.svg';
+const OPEN_POST = (p) => p === '/try' || /^\/try\/[\w-]+\/reply$/.test(p) || p === '/signin' || p === '/signin/code' || p === '/hooks/email' || p === '/hooks/tick';
 
-export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = Date.now, log = console.log }) {
+export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, connectors = async () => [], now = Date.now, log = console.log }) {
   const auth = createAuth({ db, now });
   const cases = createCases({ db, now });
   const drafts = createDrafts({ db, cases, writer, mailer, now, log });
@@ -89,7 +91,11 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     const { method } = c.req;
     const path = c.req.path;
     const isRead = method === 'GET' || method === 'HEAD';
-    if (isRead ? OPEN_GET(path) : OPEN_POST(method === 'POST' ? path : '')) return next();
+    if (isRead ? OPEN_GET(path) : OPEN_POST(method === 'POST' ? path : '')) {
+      const maybe = isRead ? auth.getSession(getCookie(c, SESSION_COOKIE)) : null;
+      if (maybe) c.set('session', maybe);
+      return next();
+    }
 
     const session = auth.getSession(getCookie(c, SESSION_COOKIE));
     if (!session) {
@@ -198,13 +204,28 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
     const name = userName(s.userId);
     const initials = (name ? name.split(/\s+/).map((w) => w[0]).join('') : s.email[0]).slice(0, 2).toUpperCase();
     const needs = db.prepare("SELECT COUNT(*) FROM cases WHERE user_id = ? AND status = 'needs_you'").pluck().get(s.userId);
-    return { initials, needs, active, email: s.email, csrf: s.csrf };
+    refreshProviders();
+    return { initials, needs, active, email: s.email, csrf: s.csrf, conns: connectorLine(providers) };
+  };
+  // Which Sprites connectors are live, read from the gateway now and then (names only).
+  let providers = [];
+  let providersAt = 0;
+  const refreshProviders = () => {
+    if (now() - providersAt < 5 * 60_000) return;
+    providersAt = now();
+    connectors().then((list) => { providers = list; }).catch(() => {});
   };
   const TAB_OK = new Set(['needs_you', 'waiting', 'closed']);
   const draftFor = (caseId) => drafts.pendingFor(caseId);
 
+  const stats = () => db.prepare(`SELECT (SELECT COUNT(*) FROM cases) AS cases,
+    (SELECT COUNT(*) FROM drafts WHERE status = 'sent') AS sent,
+    (SELECT COUNT(*) FROM messages WHERE direction = 'in' AND explanation IS NOT NULL) AS replies,
+    (SELECT COUNT(*) FROM drafts WHERE kind = 'follow_up') AS followups`).get();
+
   app.get('/', (c) => {
     const s = c.get('session');
+    if (!s) { refreshProviders(); return c.html(landingPage({ stats: stats(), providers })); }
     const tab = TAB_OK.has(c.req.query('tab')) ? c.req.query('tab') : 'needs_you';
     return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId), { tab, shell: shellFor(c, 'cases'), draftFor }));
   });
@@ -365,6 +386,33 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
       'Content-Disposition': `inline; filename="${item.name.replace(/[^\w. -]/g, '_')}"`,
       'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     });
+  });
+
+  // "Try it now": the real writer for visitors without an account. Nothing is sent or kept beyond a day.
+  const tryMode = createTry({ db, writer, background, now, log });
+  const tryForm = (c) => { const t = randomToken(16); setCookie(c, FORM_COOKIE, t, { ...cookieBase, maxAge: 3600 }); return t; };
+  app.get('/try', (c) => c.html(tryStartPage({ formToken: tryForm(c) })));
+  app.post('/try', async (c) => {
+    const form = await formOk(c);
+    if (!form) return c.text('That request was blocked. Go back and try again.', 403);
+    const sentence = String(form.example || form.sentence || '').trim().slice(0, 1000);
+    const name = String(form.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (sentence.length < 10) return c.html(tryStartPage({ formToken: tryForm(c), sentence, name, error: 'Write a little more about what you are waiting on.' }));
+    const r = tryMode.start(sentence, name, visitor(c));
+    if (r.limited) return c.html(tryStartPage({ formToken: tryForm(c), sentence, name, error: 'Lots of people are trying it right now. Try again in a little while.' }));
+    return c.redirect(`/try/${r.token}`, 303);
+  });
+  app.get('/try/:token', (c) => {
+    const run = tryMode.get(c.req.param('token'));
+    if (!run) return c.redirect('/try', 303);
+    return c.html(tryRunPage({ run, formToken: tryForm(c), token: c.req.param('token') }));
+  });
+  app.post('/try/:token/reply', async (c) => {
+    const form = await formOk(c);
+    if (!form) return c.text('That request was blocked. Go back and try again.', 403);
+    const reply = String(form.reply ?? '').trim().slice(0, 4000);
+    if (reply.length >= 5) tryMode.explain(c.req.param('token'), reply, visitor(c));
+    return c.redirect(`/try/${c.req.param('token')}`, 303);
   });
 
   // Public, and holds nothing private: only how it works.
