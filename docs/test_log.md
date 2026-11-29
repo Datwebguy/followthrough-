@@ -90,7 +90,21 @@ Studied before building (ideas only, no code copied): Roost (sign-in, mail readi
 - Service crashed (`kill -9`): the runtime restarted it within 5 seconds and the link answered HTTP 200 in 0.10 s.
 - Rule: never stop the service by hand. `scripts/deploy.sh` uses restart, not stop.
 
+### Wake times after real pauses (2026-11-29, measured from outside, public link)
+| Idle before the request | Sprite state before | First page | Next page |
+|---|---|---|---|
+| 1 minute | warm | 0.27 s | 0.27 s |
+| 3 minutes | warm | 0.29 s | 0.23 s |
+| about 6.5 minutes (a manual tick ran at 10:04) | cold | 0.32 s | 0.27 s |
+| 15 minutes | cold | 1.15 s | 0.31 s |
+All HTTP 200. The longest first load was 1.15 s, after 15 minutes asleep. The 502 the owner saw earlier happened once, during the first sign-in tries; it did not happen in these four checks. Still watched.
+
+### The 30 minute check
+- `tick.yml` pushed to `main` (owner's OK). Started once by hand from GitHub at 10:04 UTC: **success** in 7 s (the workflow fails on any error answer, so the doorbell accepted it). https://github.com/Datwebguy/followthrough-/actions/runs/46250489337
+- The first scheduled slot (10:07 UTC) did **not** run. GitHub skipped or delayed it, as other builders reported.
+- Railway was tried as a more reliable caller (owner's request): refused, "Free plan resource provision limit exceeded". Nothing was created there.
+- Next: a second caller (cron-job.org, free, or Railway after an upgrade), owner's choice.
+
 ### Still to prove
-- Wake times after real pauses (1, 3, 7 and 15 minutes idle), measured from outside.
 - The 30 minute check running on schedule from GitHub Actions. Blocked: scheduled workflows only run from the default branch, so `tick.yml` has to reach `main`.
 - cron-job.org as a second caller (owner action).
