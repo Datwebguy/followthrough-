@@ -25,17 +25,25 @@ ${connectorLine(providers)}`, { publicNav: true });
 
 const card = (inner) => `<div class="card">${inner}</div>`;
 
-export function tryStartPage({ formToken, sentence = '', name = '', error = '' }) {
+export const OWED = [['refund', 'A refund'], ['payment', 'A payment'], ['deposit', 'A deposit'], ['delivery', 'A delivery'], ['decision', 'A reply or decision'], ['other', 'Something else']];
+
+export function tryStartPage({ formToken, v = {}, error = '' }) {
   const hidden = `<input type="hidden" name="csrf" value="${esc(formToken)}">`;
+  const owed = OWED.map(([k, l]) => `<label class="pick"><input type="radio" name="owed" value="${k}"${(v.owed || 'refund') === k ? ' checked' : ''}><span>${l}</span></label>`).join('');
   return page('Try it', `<a class="back" href="/">${icon('chevron-left')}Followthrough</a>
 <h1>Try it now</h1>
-<p class="soft small" style="margin-top:-6px">No account needed. Nothing is sent.</p>
+<p class="soft" style="margin-top:-6px">See the email Followthrough writes for you, and how it reads their reply. Nothing is sent.</p>
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
-<form method="post" action="/try" data-wait="Starting.">${hidden}
-<textarea name="sentence" required maxlength="1000" placeholder="What are you owed or still waiting on?">${esc(sentence)}</textarea>
-<div class="chips">${TRY_EXAMPLES.map((e) => `<button class="chip-btn" type="submit" formnovalidate name="example" value="${esc(e)}">${esc(e)}</button>`).join('')}</div>
-<input name="name" maxlength="60" placeholder="Your first name (optional)" value="${esc(name)}">
-<button class="wide" type="submit">Show me</button></form>`, { publicNav: true });
+<form class="card" method="post" action="/try" data-wait="Starting.">${hidden}
+<label for="who">Who owes you?</label><input id="who" name="who" maxlength="80" required placeholder="A company or a person" value="${esc(v.who)}">
+<label for="their_email">Their email <span class="soft" style="font-weight:400">(optional)</span></label><input id="their_email" name="their_email" type="email" maxlength="120" placeholder="Nothing is sent" value="${esc(v.their_email)}">
+<label>What do they owe you?</label><div class="picks">${owed}</div>
+<label for="amount">Amount <span class="soft" style="font-weight:400">(optional)</span></label><input id="amount" name="amount" maxlength="20" placeholder="e.g. 49.99 USD" value="${esc(v.amount)}">
+<label for="happened">What happened?</label><textarea id="happened" name="happened" required maxlength="800" rows="3" style="min-height:90px" placeholder="e.g. I cancelled in August but they still charge me every month.">${esc(v.happened)}</textarea>
+<input name="name" maxlength="60" placeholder="Your first name, to sign the email (optional)" value="${esc(v.name)}">
+<button class="or wide" type="submit">Show me the email</button></form>
+<form method="post" action="/try">${hidden}<div class="lbl" style="margin:18px 0 8px">Or try an example</div>
+<div class="chips">${TRY_EXAMPLES.map((e) => `<button class="chip-btn" type="submit" name="example" value="${esc(e)}">${esc(e)}</button>`).join('')}</div></form>`, { publicNav: true });
 }
 
 export function tryRunPage({ run, formToken, token }) {
@@ -56,7 +64,7 @@ ${run.error ? `<p class="note">${esc(run.error)}</p>` : ''}
 ${run.working === 'reading' ? busy('Reading what you wrote') : ''}
 ${details ? card(`<div class="lbl">What Followthrough understood</div>${facts || '<p class="soft small" style="margin:0">Nothing more than what you wrote.</p>'}`) : ''}
 ${run.working === 'writing' ? busy('Writing the email') : ''}
-${draft ? `<div class="card mail"><div class="lbl">The email it would send, after your approval</div><div class="h">To ${esc(details.other_party || 'them')} · from Followthrough</div><p><b>${esc(draft.subject)}</b></p><pre>${esc(draft.body)}</pre></div>` : ''}
+${draft ? `<div class="card mail"><div class="lbl">The email it would send, only after your approval</div><div class="h">To ${esc(details.other_party || 'them')}${details.other_party_email ? ` · ${esc(details.other_party_email)}` : ''} · from Followthrough</div><p><b>${esc(draft.subject)}</b></p><pre>${esc(draft.body)}</pre></div>` : ''}
 ${draft && !run.working && !ex ? `<form class="card" method="post" action="/try/${esc(token)}/reply" data-wait="Reading the reply.">${hidden}
 <div class="lbl">Now paste a reply you got</div><textarea name="reply" required maxlength="4000" placeholder="Paste what they wrote back. Followthrough explains it and suggests the next step."></textarea>
 <button class="wide" type="submit">Explain this reply</button></form>` : ''}

@@ -12,12 +12,15 @@ test('a visitor can try it with no account: it reads, writes the email, and expl
   const ctx = makeApp({ extracted: { title: 'Subscription refund', other_party: 'Acme', other_party_email: 'billing@acme.example', category: 'subscriptions', what_is_owed: 'a refund', dates: [] } });
   const f = await tryForm(ctx.app);
   assert.match(f.html, /I cancelled my subscription three months ago/); // the approved example
-  const res = await post(ctx.app, '/try', { csrf: f.csrf, sentence: 'I cancelled my gym in September but they still charge me.', name: 'Sam' }, f.cookie);
+  const res = await post(ctx.app, '/try', { csrf: f.csrf, who: 'Acme Gym', their_email: 'billing@acme.example', owed: 'refund', amount: '90 GBP', happened: 'I cancelled in September but they still charge me.', name: 'Sam' }, f.cookie);
   assert.equal(res.status, 303);
   const url = res.headers.get('location');
   await ctx.app.idle();
   let html = await (await ctx.app.request(url)).text();
   assert.match(html, /Subscription refund/);
+  assert.match(html, /To Acme Gym · billing@acme\.example/);
+  const told = ctx.writerCalls.find((w) => w.sentence);
+  assert.equal(told.sentence, 'Acme Gym owes me a refund. The amount is 90 GBP. I cancelled in September but they still charge me.');
   assert.match(html, /The email it would send/);
   assert.match(html, /Sam/);
   const f2 = await tryForm(ctx.app);
@@ -36,20 +39,23 @@ test('try runs are private to their link, limited per visitor, and deleted after
   let limited = false;
   for (let i = 0; i < 8; i++) {
     const f = await tryForm(ctx.app);
-    const r = await post(ctx.app, '/try', { csrf: f.csrf, sentence: `Attempt ${i}: a shop owes me a refund.` }, f.cookie);
+    const r = await post(ctx.app, '/try', { csrf: f.csrf, example: `Attempt ${i}: a shop owes me a refund.` }, f.cookie);
     if (r.status === 200 && /Lots of people are trying/.test(await r.text())) limited = true;
   }
   assert.ok(limited);
   await ctx.app.idle();
   ctx.clock.t += 25 * 3600_000;
   const f = await tryForm(ctx.app);
-  await post(ctx.app, '/try', { csrf: f.csrf, sentence: 'A new day: a seller owes me a delivery.' }, f.cookie);
+  await post(ctx.app, '/try', { csrf: f.csrf, example: 'A new day: a seller owes me a delivery.' }, f.cookie);
   assert.equal(ctx.db.prepare('SELECT COUNT(*) FROM try_runs').pluck().get(), 1); // the old runs are gone
 });
 
 test('the try form needs its token', async () => {
   const ctx = makeApp();
-  assert.equal((await post(ctx.app, '/try', { sentence: 'a shop owes me money back' })).status, 403);
+  assert.equal((await post(ctx.app, '/try', { example: 'a shop owes me money back' })).status, 403);
+  const f = await tryForm(ctx.app);
+  const missing = await post(ctx.app, '/try', { csrf: f.csrf, who: '', happened: '' }, f.cookie);
+  assert.match(await missing.text(), /Fill in who owes you/);
 });
 
 test('the front page shows only totals, never anyone details', async () => {
