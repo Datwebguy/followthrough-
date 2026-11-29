@@ -20,7 +20,7 @@ Questions: customer-success@email.fly.io
 |---|---|
 | Must be a personal agent | It acts for one person on things they're owed or waiting on |
 | Must run on Fly.io Sprites | The whole app runs as a service on one Sprite |
-| Must use at least one Sprites connector | AgentMail, OpenRouter and Box each do a real job, with optional Slack |
+| Must use at least one Sprites connector | AgentMail, OpenAI and Box each do a real job, with optional Slack |
 | Must be built during Hacksgiving week | All code written in this repo during the week |
 | Need a Fly.io account | Owner's account |
 | Any AI tools allowed for building | Yes |

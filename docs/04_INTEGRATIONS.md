@@ -61,5 +61,5 @@ Through the same AgentMail inbox, we send a short notice to the user's own addre
 - **Pinecone** (partner): not needed. SQLite search covers one person's cases.
 - **Apify** (partner): not needed for chasing by email.
 - **TypeSafe AI** (partner): not needed.
-- **Ollama Cloud** (partner): a possible alternative writer to OpenRouter.
+- **Ollama Cloud** (partner): a possible alternative writer to OpenAI.
 - **Resend:** send-only, while AgentMail also receives.
