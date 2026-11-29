@@ -11,6 +11,7 @@ import { randomToken, safeEqual, sha256 } from './util.js';
 import { createCases } from './cases.js';
 import { homePage, newCasePage, casePage } from './views.js';
 import { saveProof } from './proof.js';
+import { createDrafts } from './drafts.js';
 
 const SESSION_COOKIE = '__Host-ft';
 const FORM_COOKIE = '__Host-ft-form';
@@ -25,6 +26,8 @@ const OPEN_POST = (p) => p === '/signin' || p === '/signin/code' || p === '/hook
 export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = Date.now, log = console.log }) {
   const auth = createAuth({ db, now });
   const cases = createCases({ db, now });
+  const drafts = createDrafts({ db, cases, writer, mailer, now, log });
+  const userName = (id) => db.prepare('SELECT name FROM users WHERE id = ?').pluck().get(id) ?? '';
   const app = new Hono();
 
   // --- headers on every response ---------------------------------------------------
@@ -188,21 +191,67 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
   };
   const notFound = (c) => c.html(page('Not found', '<h1>That case could not be found</h1><p><a href="/">Back to your cases</a></p>'), 404);
   const caseView = (c, kase, extra = {}) => c.html(casePage(c.get('session'), kase, {
-    deadlines: cases.deadlines(kase.id), evidence: cases.evidence(kase.id), events: cases.events(kase.id), ...extra,
+    deadlines: cases.deadlines(kase.id), evidence: cases.evidence(kase.id), events: cases.events(kase.id),
+    needName: !userName(c.get('session').userId),
+    draft: drafts.pendingFor(kase.id), hasAnyDraft: drafts.forCase(kase.id).length > 0,
+    sent: db.prepare('SELECT * FROM messages WHERE case_id = ? ORDER BY at').all(kase.id),
+    ...extra,
   }), extra.errors?.length ? 422 : 200);
+
+  // Writes a draft. A writer failure is recorded in plain words; the user can ask again.
+  async function writeDraft(userId, caseId, kind) {
+    try {
+      await lease('write-email', () => drafts.prepare(userId, caseId, kind), log);
+      return true;
+    } catch (err) {
+      log(`draft not written for case ${caseId}: ${err.message}`);
+      cases.event(caseId, 'draft_failed', "The email couldn't be written just now. Try again in a minute.");
+      return false;
+    }
+  }
 
   app.get('/cases/:id', (c) => {
     const kase = caseOr404(c);
     return kase ? caseView(c, kase, { editing: c.req.query('edit') === '1' }) : notFound(c);
   });
 
-  app.post('/cases/:id/details', (c) => {
+  app.post('/cases/:id/details', async (c) => {
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
-    const result = cases.saveDetails(c.get('session').userId, kase.id, c.get('form'));
-    if (result.errors) return caseView(c, { ...kase, ...c.get('form') }, { errors: result.errors });
+    const s = c.get('session');
+    const form = c.get('form');
+    const name = String(form.your_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const nameMissing = !userName(s.userId) && !name ? ['Add your name, so the emails can be signed.'] : [];
+    const result = cases.saveDetails(s.userId, kase.id, form, nameMissing);
+    if (result.errors) return caseView(c, { ...kase, ...form }, { errors: result.errors });
+    if (name && !userName(s.userId)) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, s.userId);
+    // The first time the details are confirmed, the first email is written straight away.
+    if (!kase.details_confirmed && drafts.forCase(kase.id).length === 0) await writeDraft(s.userId, kase.id, 'first');
     return c.redirect(`/cases/${kase.id}`, 303);
   });
+
+  app.post('/cases/:id/draft', async (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    if (kase.details_confirmed && !drafts.pendingFor(kase.id)) {
+      await writeDraft(c.get('session').userId, kase.id, drafts.forCase(kase.id).some((d) => d.status === 'sent') ? 'follow_up' : 'first');
+    }
+    return c.redirect(`/cases/${kase.id}`, 303);
+  });
+
+  // Draft actions. Each checks that the draft belongs to the signed-in user.
+  const draftAction = (fn) => async (c) => {
+    const s = c.get('session');
+    const id = Number(c.req.param('id'));
+    const d = Number.isInteger(id) ? drafts.owned(s.userId, id) : null;
+    if (!d) return notFound(c);
+    await fn(s, d, c.get('form'));
+    return c.redirect(`/cases/${d.case_id}`, 303);
+  };
+  app.post('/drafts/:id/edit', draftAction((s, d, f) => drafts.edit(s.userId, d.id, f)));
+  app.post('/drafts/:id/reject', draftAction((s, d) => drafts.reject(s.userId, d.id)));
+  app.post('/drafts/:id/approve', draftAction((s, d) => lease('send-email', () => drafts.approve(s.userId, d.id), log)));
+  app.post('/drafts/:id/retry', draftAction((s, d) => lease('send-email', () => drafts.retry(s.userId, d.id), log)));
 
   app.post('/cases/:id/evidence', async (c) => {
     const kase = caseOr404(c);

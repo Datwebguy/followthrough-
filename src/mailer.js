@@ -19,5 +19,14 @@ export function createMailer({ gateway }) {
     });
   }
 
-  return { send, inboxId };
+  // Replies inside the existing conversation, so it stays in one thread.
+  async function reply({ messageId, subject, text, idempotencyKey }) {
+    const id = await inboxId();
+    return gateway.request('agentmail', 'POST', `/v0/inboxes/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/reply`, {
+      json: { text, ...(subject ? { subject } : {}) },
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    });
+  }
+
+  return { send, reply, inboxId };
 }

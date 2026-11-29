@@ -52,15 +52,16 @@ ${error ? `<p class="note">${esc(error)}</p>` : ''}
 </form>`, { nav: navFor(s) });
 }
 
-function detailsForm(s, c, deadlines, errors = []) {
+function detailsForm(s, c, deadlines, errors = [], needName = false) {
   const opt = CATEGORIES.map((k) => `<option value="${k}"${c.category === k ? ' selected' : ''}>${CATEGORY_LABEL[k]}</option>`).join('');
   const rows = [...deadlines.map((d) => ({ label: d.label, date: d.due_at.slice(0, 10) })), { label: '', date: '' }, { label: '', date: '' }]
     .map((d, i) => `<div class="pair"><input name="deadline_label_${i}" placeholder="What the date is" value="${esc(d.label)}" aria-label="What the date is">
       <input name="deadline_date_${i}" type="date" value="${esc(d.date)}" aria-label="Date"></div>`).join('');
-  return `<form class="card" method="post" action="/cases/${c.id}/details">${csrfField(s)}
+  return `<form class="card" method="post" action="/cases/${c.id}/details"${c.details_confirmed ? '' : ' data-wait="Saving, then writing the first email. This can take up to half a minute."'}>${csrfField(s)}
 <h2>${c.details_confirmed ? 'Edit the details' : 'Check the details'}</h2>
 ${c.details_confirmed ? '' : '<p class="soft">Followthrough read these from what you wrote. Correct anything that is wrong.</p>'}
 ${errors.map((e) => `<p class="note">${esc(e)}</p>`).join('')}
+${needName ? '<label for="your_name">Your name</label><p class="soft">Used to sign the emails Followthrough writes for you.</p><input id="your_name" name="your_name" required maxlength="80" autocomplete="name">' : ''}
 <label for="title">Title</label><input id="title" name="title" required maxlength="80" value="${esc(c.title)}">
 <label for="other_party">Who owes it</label><input id="other_party" name="other_party" maxlength="120" value="${esc(c.other_party)}">
 <label for="other_party_email">Their email address</label><input id="other_party_email" name="other_party_email" type="email" value="${esc(c.other_party_email)}">
@@ -75,7 +76,34 @@ ${rows}
 </form>`;
 }
 
-export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false }) {
+function draftCard(s, c, d, hasAnyDraft) {
+  if (!d) {
+    if (!c.details_confirmed || c.status === 'closed') return '';
+    return hasAnyDraft ? '' : `<div class="card"><h2>Email</h2><p class="soft">The first email isn't ready yet.</p>
+<form method="post" action="/cases/${c.id}/draft" data-wait="Writing the email. This can take up to half a minute.">${csrfField(s)}<button type="submit">Write the email</button></form></div>`;
+  }
+  const canSend = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.other_party_email || '');
+  const kind = { first: 'First email', follow_up: 'Follow-up', reply: 'Your reply' }[d.kind];
+  if (d.status === 'approved') {
+    return `<div class="card"><h2>${kind}: sending</h2>${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
+<p><span class="soft">To:</span> ${esc(d.to_addr)}</p><p><strong>${esc(d.subject)}</strong></p><pre class="mail">${esc(d.body)}</pre>
+<form method="post" action="/drafts/${d.id}/retry">${csrfField(s)}<button type="submit">Try sending again</button></form></div>`;
+  }
+  return `<div class="card"><h2>${kind}: check it, then approve</h2>
+${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
+${d.reason ? `<p class="soft">${esc(d.reason)}</p>` : ''}
+<p><span class="soft">From:</span> Followthrough's address &nbsp; <span class="soft">To:</span> ${canSend ? esc(c.other_party_email) : '<em>no address yet</em>'}</p>
+<form method="post" action="/drafts/${d.id}/edit">${csrfField(s)}
+<label for="subject">Subject</label><input id="subject" name="subject" maxlength="150" value="${esc(d.subject)}">
+<label for="body">Email</label><textarea id="body" name="body" rows="14">${esc(d.body)}</textarea>
+<button class="quiet" type="submit">Save changes</button></form>
+${canSend
+    ? `<form method="post" action="/drafts/${d.id}/approve" data-wait="Sending.">${csrfField(s)}<button type="submit">Approve and send</button></form>`
+    : `<p class="note">Add their email address in the details to send this. <a href="/cases/${c.id}?edit=1">Add it</a></p>`}
+<form method="post" action="/drafts/${d.id}/reject">${csrfField(s)}<button class="quiet" type="submit">Drop this email</button></form></div>`;
+}
+
+export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [] }) {
   const facts = [
     ['Who owes it', c.other_party], ['Their email', c.other_party_email], ['Category', CATEGORY_LABEL[c.category]],
     ['What they owe you', c.what_is_owed], ['Amount', money(c.amount, c.currency)],
@@ -92,11 +120,13 @@ export function casePage(s, c, { deadlines, evidence, events, errors = [], editi
 <h1>${esc(c.title)}</h1>
 <p class="tag">${STATUS[c.status]}</p>
 <div class="card"><h2>In your words</h2><p>${esc(c.description)}</p></div>
-${showForm ? detailsForm(s, c, deadlines, errors) : `<div class="card"><h2>Details</h2>${facts}<p><a href="/cases/${c.id}?edit=1">Edit the details</a></p></div>
+${draftCard(s, c, draft, hasAnyDraft)}
+${showForm ? detailsForm(s, c, deadlines, errors, needName) : `<div class="card"><h2>Details</h2>${facts}<p><a href="/cases/${c.id}?edit=1">Edit the details</a></p></div>
 <div class="card"><h2>Important dates</h2>${dates}</div>`}
 <div class="card"><h2>Proof</h2>${proof}
 <form method="post" action="/cases/${c.id}/evidence" enctype="multipart/form-data">${csrfField(s)}
 <label for="more">Add proof</label><input id="more" name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx">
 <button type="submit">Add</button></form></div>
+${sent.length ? `<div class="card"><h2>Emails</h2>${sent.map((m) => `<details><summary>${m.direction === 'out' ? 'You' : esc(c.other_party || 'Them')}, ${esc(fmtDate(m.at))}: ${esc(m.subject)}</summary><pre class="mail">${esc(m.text)}</pre></details>`).join('')}</div>` : ''}
 <div class="card"><h2>What has happened</h2>${timeline}</div>`, { nav: navFor(s) });
 }

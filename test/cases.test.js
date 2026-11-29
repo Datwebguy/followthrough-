@@ -59,7 +59,7 @@ test('confirming the details is checked in code', async () => {
   assert.equal(ctx.db.prepare('SELECT details_confirmed FROM cases WHERE id = ?').pluck().get(id), 0);
 
   const ok = await post(ctx.app, `/cases/${id}/details`, {
-    csrf: auth.csrf, title: 'Gym refund', other_party: 'Acme Gym', other_party_email: 'billing@acme.example', category: 'subscriptions',
+    csrf: auth.csrf, your_name: 'Test Owner', title: 'Gym refund', other_party: 'Acme Gym', other_party_email: 'billing@acme.example', category: 'subscriptions',
     what_is_owed: 'refund', amount: '90', currency: 'gbp', deadline_label_0: 'Cancelled the membership', deadline_date_0: '2026-09-01',
     deadline_label_1: 'Bank dispute window closes', deadline_date_1: '2026-12-20',
   }, auth.cookie);

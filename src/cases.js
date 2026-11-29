@@ -41,11 +41,11 @@ export function createCases({ db, now = Date.now }) {
   }
 
   // Checks the user's edits in code. Returns { errors } or saves and returns { ok: true }.
-  function saveDetails(userId, id, form) {
+  function saveDetails(userId, id, form, extraErrors = []) {
     const c = get(userId, id);
     if (!c) return { errors: ['That case could not be found.'] };
     const s = (k, max) => String(form[k] ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-    const errors = [];
+    const errors = [...extraErrors];
     const title = s('title', 80);
     if (!title) errors.push('Give the case a short title.');
     const email = s('other_party_email', 254).toLowerCase();

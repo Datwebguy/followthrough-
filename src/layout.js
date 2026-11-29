@@ -30,6 +30,10 @@ label{display:block;font-weight:600;margin:0 0 6px}
 .pair>*{flex:1}
 .tag{display:inline-block;background:#e7f3ee;color:var(--accent);border-radius:999px;padding:2px 10px;font-size:14px;margin:0 0 12px}
 a{color:var(--accent)}
+pre.mail{white-space:pre-wrap;font:inherit;background:var(--bg);border-radius:10px;padding:12px;margin:0 0 12px}
+form+form{margin-top:8px}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer}
 #waking{position:fixed;left:16px;right:16px;bottom:16px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;text-align:center}
 [hidden]{display:none!important}
 `;

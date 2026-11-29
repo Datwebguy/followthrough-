@@ -11,14 +11,25 @@ import { join } from 'node:path';
 export const OWNER = 'owner@example.test';
 export const STRANGER = 'stranger@example.test';
 
-export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test', extracted = null, writerFails = false } = {}) {
+export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test', extracted = null, writerFails = false, draftFails = false, sendResult = null } = {}) {
   const clock = { t: Date.parse('2026-12-01T09:00:00Z') };
   const now = () => clock.t;
   const db = openDb(':memory:');
   if (owner) setSetting(db, 'owner_email', owner);
   if (publicUrl) setSetting(db, 'public_url', publicUrl);
   const mails = [];
-  const mailer = { send: async (m) => { mails.push(m); } };
+  const sends = [];
+  let sendCount = 0;
+  const mailer = {
+    send: async (m) => {
+      if (m.subject === 'Your Followthrough sign-in') { mails.push(m); return {}; }
+      sends.push(m);
+      if (sendResult) { const r = sendResult(m, sends.length); if (r instanceof Error) throw r; if (r) return r; }
+      sendCount++;
+      return { message_id: `<m${sendCount}@test>`, thread_id: `t${sendCount}` };
+    },
+    reply: async (m) => { sends.push({ ...m, reply: true }); sendCount++; return { message_id: `<m${sendCount}@test>`, thread_id: 't1' }; },
+  };
   const leases = [];
   const lease = async (purpose, fn) => { leases.push({ purpose, open: true }); const l = leases.at(-1); try { return await fn(); } finally { l.open = false; } };
   const jobs = createJobs({ db, lease, now, log: () => {} });
@@ -29,10 +40,15 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
       if (writerFails) throw new Error('down');
       return validateCase(extracted ?? { title: 'Test case', category: 'refunds', dates: [] }, sentence);
     },
+    draftEmail: async (args) => {
+      writerCalls.push({ draft: args });
+      if (writerFails || draftFails) throw new Error('down');
+      return { subject: `About ${args.kase.title}`, body: `Hello,\n\nPlease reply by ${args.replyBy}.\n\n${args.userName}`, reason: 'It asks clearly for what is owed.' };
+    },
   };
   const uploadsDir = mkdtempSync(join(tmpdir(), 'ft-up-'));
   const app = createApp({ db, jobs, mailer, lease, writer, uploadsDir, now, log: () => {} });
-  return { app, db, clock, mails, leases, jobs, writerCalls, uploadsDir };
+  return { app, db, clock, mails, sends, leases, jobs, writerCalls, uploadsDir };
 }
 
 export const tick = () => new Promise((r) => setImmediate(r));
