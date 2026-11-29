@@ -16,6 +16,8 @@ import { homePage, newCasePage, casePage, caseList, settingsPage } from './views
 import { saveProof } from './proof.js';
 import { createDrafts } from './drafts.js';
 import { createMailSync } from './mailsync.js';
+import { createNotify } from './notify.js';
+import { createTimers } from './timers.js';
 
 const SESSION_COOKIE = '__Host-ft';
 const FORM_COOKIE = '__Host-ft-form';
@@ -32,9 +34,16 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
   const cases = createCases({ db, now });
   const drafts = createDrafts({ db, cases, writer, mailer, now, log });
   // New mail is read when the email doorbell rings and on every 30 minute check.
-  const mailSync = createMailSync({ db, mailer, writer, cases, drafts, now, log });
+  const notify = createNotify({ db, mailer, now, log });
+  const mailSync = createMailSync({ db, mailer, writer, cases, drafts, now, log,
+    notify: (kase) => notify(kase, `reply:${kase.id}:${db.prepare("SELECT MAX(at) FROM messages WHERE case_id = ? AND direction = 'in'").pluck().get(kase.id)}`,
+      `${kase.other_party || 'They'} replied: ${kase.title}`, `${kase.other_party || 'They'} replied about "${kase.title}". Followthrough has explained it and suggested the next step.`) });
+  const timers = createTimers({ db, cases, drafts, notify, now, log });
   jobs.on('email', () => mailSync.sync());
   jobs.on('tick', () => mailSync.sync());
+  jobs.on('tick', () => timers.followUps());
+  jobs.on('tick', () => timers.deadlines());
+  jobs.on('tick', () => notify.retry());
   const userName = (id) => db.prepare('SELECT name FROM users WHERE id = ?').pluck().get(id) ?? '';
 
   // Work for the writer runs in the background, holding the Sprite awake, so no page waits on it.

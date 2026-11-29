@@ -87,6 +87,9 @@ export function createCases({ db, now = Date.now }) {
     if (amount !== null && !(Number.isFinite(amount) && amount >= 0)) errors.push('The amount should be a number, like 49.99.');
     const currency = s('currency', 20).toUpperCase();
     if (currency && !/^[A-Z]{3}$/.test(currency)) errors.push('The currency should be three letters, like GBP or USD.');
+    const followText = s('follow_up_days', 3);
+    const follow = followText === '' ? null : Number(followText);
+    if (follow !== null && !(Number.isInteger(follow) && follow >= 1 && follow <= 60)) errors.push('Follow up after 1 to 60 days.');
     const rows = [];
     for (let i = 0; i < 10; i++) {
       const label = s(`deadline_label_${i}`, 80);
@@ -99,8 +102,8 @@ export function createCases({ db, now = Date.now }) {
     const t = iso(now());
     db.transaction(() => {
       db.prepare(`UPDATE cases SET title = ?, other_party = ?, other_party_email = ?, category = ?, what_is_owed = ?,
-        amount = ?, currency = ?, details_confirmed = 1, updated_at = ? WHERE id = ?`)
-        .run(title, s('other_party', 120), email, category, s('what_is_owed', 200), amount, amount === null ? null : (currency || null), t, id);
+        amount = ?, currency = ?, follow_up_days = COALESCE(?, follow_up_days), details_confirmed = 1, updated_at = ? WHERE id = ?`)
+        .run(title, s('other_party', 120), email, category, s('what_is_owed', 200), amount, amount === null ? null : (currency || null), follow, t, id);
       const kept = new Map(deadlines(id).map((d) => [`${d.label}|${d.due_at}`, d]));
       db.prepare('DELETE FROM deadlines WHERE case_id = ?').run(id);
       for (const r of rows) {

@@ -19,10 +19,12 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
   if (publicUrl) setSetting(db, 'public_url', publicUrl);
   const mails = [];
   const sends = [];
+  const notices = [];
   let sendCount = 0;
   const mailer = {
     send: async (m) => {
       if (m.subject === 'Your Followthrough sign-in') { mails.push(m); return {}; }
+      if (m.to === owner) { notices.push(m); return { message_id: `<n${notices.length}@test>` }; } // notices to the user themself
       sends.push(m);
       if (sendResult) { const r = sendResult(m, sends.length); if (r instanceof Error) throw r; if (r) return r; }
       sendCount++;
@@ -57,7 +59,7 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
   };
   const uploadsDir = mkdtempSync(join(tmpdir(), 'ft-up-'));
   const app = createApp({ db, jobs, mailer, lease, writer, uploadsDir, now, log: () => {} });
-  return { app, db, clock, mails, sends, leases, jobs, writer, writerCalls, uploadsDir, inbox };
+  return { app, db, clock, mails, sends, notices, leases, jobs, writer, writerCalls, uploadsDir, inbox };
 }
 
 export const tick = () => new Promise((r) => setImmediate(r));
