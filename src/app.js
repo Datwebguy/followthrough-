@@ -8,6 +8,9 @@ import { createAuth, LINK_MINUTES } from './auth.js';
 import { hit } from './ratelimit.js';
 import { getSetting } from './settings.js';
 import { randomToken, safeEqual, sha256 } from './util.js';
+import { createCases } from './cases.js';
+import { homePage, newCasePage, casePage } from './views.js';
+import { saveProof } from './proof.js';
 
 const SESSION_COOKIE = '__Host-ft';
 const FORM_COOKIE = '__Host-ft-form';
@@ -19,8 +22,9 @@ const cookieBase = { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' };
 const OPEN_GET = (p) => p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js';
 const OPEN_POST = (p) => p === '/signin' || p === '/signin/code' || p === '/hooks/email' || p === '/hooks/tick';
 
-export function createApp({ db, jobs, mailer, lease, now = Date.now, log = console.log }) {
+export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = Date.now, log = console.log }) {
   const auth = createAuth({ db, now });
+  const cases = createCases({ db, now });
   const app = new Hono();
 
   // --- headers on every response ---------------------------------------------------
@@ -29,8 +33,10 @@ export function createApp({ db, jobs, mailer, lease, now = Date.now, log = conso
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'no-referrer');
     c.header('Cache-Control', 'no-store');
-    c.header('Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    if (!c.res.headers.has('Content-Security-Policy')) {
+      c.header('Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    }
   });
 
   // --- the gate: every page and action needs a session, except the open ones ----------
@@ -48,8 +54,9 @@ export function createApp({ db, jobs, mailer, lease, now = Date.now, log = conso
     c.set('session', session);
     if (!isRead) {
       if (c.req.header('sec-fetch-site') === 'cross-site') return c.text('That request was blocked.', 403);
-      const form = await c.req.parseBody().catch(() => ({}));
+      const form = await c.req.parseBody({ all: true }).catch(() => ({}));
       if (!safeEqual(String(form.csrf ?? ''), session.csrf)) return c.text('That request was blocked. Go back and try again.', 403);
+      c.set('form', form);
     }
     return next();
   });
@@ -140,8 +147,82 @@ export function createApp({ db, jobs, mailer, lease, now = Date.now, log = conso
 
   app.get('/', (c) => {
     const s = c.get('session');
-    const nav = `<form method="post" action="/signout"><input type="hidden" name="csrf" value="${esc(s.csrf)}"><button class="quiet" type="submit">Sign out</button></form>`;
-    return c.html(page('Home', `<h1>Followthrough</h1><div class="card"><p>${esc(oneLiner)}</p></div>`, { nav }));
+    return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId)));
+  });
+
+  app.get('/new', (c) => c.html(newCasePage(c.get('session'))));
+
+  const filesFrom = (form) => [form.proof].flat().filter((f) => f && typeof f === 'object' && typeof f.arrayBuffer === 'function' && f.size > 0);
+
+  async function storeProof(caseId, files) {
+    const problems = [];
+    for (const f of files.slice(0, 5)) {
+      const saved = await saveProof(uploadsDir, caseId, f).catch((err) => ({ error: err.message }));
+      if (saved.error) problems.push(`${f.name}: ${saved.error}`);
+      else cases.addEvidence(caseId, saved);
+    }
+    if (files.length > 5) problems.push('Only the first 5 files were added.');
+    return problems;
+  }
+
+  app.post('/cases', async (c) => {
+    const s = c.get('session');
+    const form = c.get('form');
+    const sentence = String(form.sentence ?? '').trim().slice(0, 2000);
+    if (sentence.length < 10) return c.html(newCasePage(s, { sentence, error: 'Tell Followthrough a little more about what you are waiting on.' }));
+    let details;
+    try {
+      details = await lease('read-case', () => writer.extractCase(sentence, new Date(now()).toISOString().slice(0, 10)), log);
+    } catch {
+      return c.html(newCasePage(s, { sentence, error: "Followthrough couldn't read that just now. Your words are still here. Try again in a minute." }));
+    }
+    const id = cases.create(s.userId, sentence, details);
+    const problems = await storeProof(id, filesFrom(form));
+    for (const p of problems) cases.event(id, 'proof_problem', `Not added: ${p}`);
+    return c.redirect(`/cases/${id}`, 303);
+  });
+
+  const caseOr404 = (c) => {
+    const id = Number(c.req.param('id'));
+    return Number.isInteger(id) ? cases.get(c.get('session').userId, id) : null;
+  };
+  const notFound = (c) => c.html(page('Not found', '<h1>That case could not be found</h1><p><a href="/">Back to your cases</a></p>'), 404);
+  const caseView = (c, kase, extra = {}) => c.html(casePage(c.get('session'), kase, {
+    deadlines: cases.deadlines(kase.id), evidence: cases.evidence(kase.id), events: cases.events(kase.id), ...extra,
+  }), extra.errors?.length ? 422 : 200);
+
+  app.get('/cases/:id', (c) => {
+    const kase = caseOr404(c);
+    return kase ? caseView(c, kase, { editing: c.req.query('edit') === '1' }) : notFound(c);
+  });
+
+  app.post('/cases/:id/details', (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    const result = cases.saveDetails(c.get('session').userId, kase.id, c.get('form'));
+    if (result.errors) return caseView(c, { ...kase, ...c.get('form') }, { errors: result.errors });
+    return c.redirect(`/cases/${kase.id}`, 303);
+  });
+
+  app.post('/cases/:id/evidence', async (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    const problems = await storeProof(kase.id, filesFrom(c.get('form')));
+    for (const p of problems) cases.event(kase.id, 'proof_problem', `Not added: ${p}`);
+    return c.redirect(`/cases/${kase.id}`, 303);
+  });
+
+  app.get('/cases/:id/proof/:pid', async (c) => {
+    const item = cases.evidenceItem(c.get('session').userId, Number(c.req.param('id')), Number(c.req.param('pid')));
+    if (!item?.local_path) return notFound(c);
+    const { readFile } = await import('node:fs/promises');
+    const data = await readFile(item.local_path).catch(() => null);
+    if (!data) return notFound(c);
+    return c.body(data, 200, {
+      'Content-Type': item.mime || 'application/octet-stream',
+      'Content-Disposition': `inline; filename="${item.name.replace(/[^\w. -]/g, '_')}"`,
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+    });
   });
 
   // Public, and holds nothing private: only how it works.

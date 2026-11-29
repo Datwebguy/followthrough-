@@ -2,12 +2,16 @@ import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { createJobs } from '../src/jobs.js';
 import { setSetting } from '../src/settings.js';
+import { validateCase } from '../src/writer.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Test fixtures only. Nothing here exists in the product.
 export const OWNER = 'owner@example.test';
 export const STRANGER = 'stranger@example.test';
 
-export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test' } = {}) {
+export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test', extracted = null, writerFails = false } = {}) {
   const clock = { t: Date.parse('2026-12-01T09:00:00Z') };
   const now = () => clock.t;
   const db = openDb(':memory:');
@@ -18,8 +22,17 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test' 
   const leases = [];
   const lease = async (purpose, fn) => { leases.push({ purpose, open: true }); const l = leases.at(-1); try { return await fn(); } finally { l.open = false; } };
   const jobs = createJobs({ db, lease, now, log: () => {} });
-  const app = createApp({ db, jobs, mailer, lease, now, log: () => {} });
-  return { app, db, clock, mails, leases, jobs };
+  const writerCalls = [];
+  const writer = {
+    extractCase: async (sentence, today) => {
+      writerCalls.push({ sentence, today });
+      if (writerFails) throw new Error('down');
+      return validateCase(extracted ?? { title: 'Test case', category: 'refunds', dates: [] }, sentence);
+    },
+  };
+  const uploadsDir = mkdtempSync(join(tmpdir(), 'ft-up-'));
+  const app = createApp({ db, jobs, mailer, lease, writer, uploadsDir, now, log: () => {} });
+  return { app, db, clock, mails, leases, jobs, writerCalls, uploadsDir };
 }
 
 export const tick = () => new Promise((r) => setImmediate(r));
@@ -60,3 +73,17 @@ export async function signIn(ctx) {
 }
 
 export { cookieValue };
+
+// Signs in and returns the cookie plus the CSRF token the pages carry.
+export async function signedIn(ctx) {
+  const { cookie } = await signIn(ctx);
+  const html = await (await ctx.app.request('/', { headers: { cookie } })).text();
+  return { cookie, csrf: html.match(/name="csrf" value="([^"]+)"/)[1] };
+}
+
+export async function postMultipart(app, path, fields, files, cookie) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  for (const f of files) fd.append('proof', f);
+  return app.request(path, { method: 'POST', headers: { cookie }, body: fd });
+}

@@ -7,15 +7,18 @@ import { createGateway } from './src/gateway.js';
 import { createMailer } from './src/mailer.js';
 import { createJobs } from './src/jobs.js';
 import { withLease } from './src/lease.js';
+import { createWriter } from './src/writer.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || join(here, 'data');
 const port = Number(process.env.PORT || 8080);
 
 const db = openDb(join(dataDir, 'followthrough.db'));
-const mailer = createMailer({ gateway: createGateway() });
+const gateway = createGateway();
+const mailer = createMailer({ gateway });
+const writer = createWriter({ gateway });
 const jobs = createJobs({ db, lease: withLease });
-const app = createApp({ db, jobs, mailer, lease: withLease });
+const app = createApp({ db, jobs, mailer, writer, lease: withLease, uploadsDir: join(dataDir, 'uploads') });
 
 // 0.0.0.0 so the Sprite's web address can reach it.
 serve({ fetch: app.fetch, hostname: '0.0.0.0', port }, () => {

@@ -21,8 +21,15 @@ li{margin:0 0 8px}
 .note{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;margin:0 0 12px}
 button,.btn{display:inline-block;background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px 18px;font-size:16px;text-decoration:none;cursor:pointer}
 button.quiet{background:transparent;color:var(--soft);padding:6px 10px;border:1px solid var(--line)}
-input,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;margin:0 0 12px}
+input,textarea,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;margin:0 0 12px}
 label{display:block;font-weight:600;margin:0 0 6px}
+.row{display:block;padding:10px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.row:first-of-type{border-top:0}
+.row span{display:block;font-size:14px}
+.pair{display:flex;gap:8px}
+.pair>*{flex:1}
+.tag{display:inline-block;background:#e7f3ee;color:var(--accent);border-radius:999px;padding:2px 10px;font-size:14px;margin:0 0 12px}
+a{color:var(--accent)}
 #waking{position:fixed;left:16px;right:16px;bottom:16px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;text-align:center}
 [hidden]{display:none!important}
 `;

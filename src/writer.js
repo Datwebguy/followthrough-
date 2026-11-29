@@ -1,0 +1,101 @@
+// The writer reads and writes text. It never decides dates, deadlines, status or sending:
+// plain code checks everything it returns before anything is saved.
+export const CATEGORIES = ['subscriptions', 'refunds', 'payments', 'deposits', 'banking', 'insurance',
+  'deliveries', 'warranties', 'services', 'applications', 'correspondence'];
+
+export const DEFAULT_MODELS = [
+  'nvidia/nemotron-3.5-lightning:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'baidu/ernie-5.5-flash-preview:free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+];
+
+// Pulls the first JSON object out of a model's answer, allowing for code fences.
+export function parseJson(text) {
+  if (typeof text !== 'string') throw new Error('no text');
+  const cleaned = text.replace(/```(?:json)?/gi, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('no JSON object');
+  const value = JSON.parse(cleaned.slice(start, end + 1));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not an object');
+  return value;
+}
+
+const str = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const isEmail = (s) => /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(s);
+export function isDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s ?? '')) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+}
+
+// Checks and cleans the case details. Anything that doesn't fit is dropped, never guessed.
+export function validateCase(raw, sentence) {
+  if (!raw || typeof raw !== 'object') throw new Error('not an object');
+  const title = str(raw.title, 80) || str(sentence, 60);
+  const email = str(raw.other_party_email, 254).toLowerCase();
+  const category = CATEGORIES.includes(raw.category) ? raw.category : 'correspondence';
+  const amount = typeof raw.amount === 'number' && Number.isFinite(raw.amount) && raw.amount >= 0 ? Math.round(raw.amount * 100) / 100
+    : (typeof raw.amount === 'string' && /^\d+(\.\d+)?$/.test(raw.amount.trim()) ? Number(raw.amount) : null);
+  const currency = typeof raw.currency === 'string' && /^[A-Za-z]{3}$/.test(raw.currency.trim()) ? raw.currency.trim().toUpperCase() : null;
+  const dates = (Array.isArray(raw.dates) ? raw.dates : [])
+    .map((d) => ({ label: str(d?.label, 80), date: str(d?.date, 10) }))
+    .filter((d) => d.label && isDate(d.date))
+    .slice(0, 5);
+  return {
+    title,
+    other_party: str(raw.other_party, 120),
+    other_party_email: isEmail(email) ? email : '',
+    category,
+    what_is_owed: str(raw.what_is_owed, 200),
+    amount,
+    currency: amount === null ? null : currency,
+    dates,
+  };
+}
+
+export function createWriter({ gateway, models = () => DEFAULT_MODELS, log = console.log }) {
+  // Tries each model in turn. A busy, failing or badly answering model moves on to the next.
+  async function askJson(messages, validate) {
+    const errors = [];
+    for (const model of models()) {
+      for (const jsonMode of [true, false]) {
+        try {
+          const res = await gateway.request('openrouter', 'POST', '/v1/chat/completions', {
+            json: { model, messages, temperature: 0.2, max_tokens: 1200, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) },
+          });
+          const text = res?.choices?.[0]?.message?.content;
+          return { value: validate(parseJson(text)), model };
+        } catch (err) {
+          errors.push(`${model}: ${err.message}`);
+          if (err.status !== 400) break; // only a refused JSON mode is worth retrying without it
+        }
+      }
+    }
+    log(`writer: no model gave a usable answer (${errors.join(' | ')})`);
+    throw new Error('The writer is not available right now');
+  }
+
+  async function extractCase(sentence, today) {
+    const system = `You turn one person's description of something they are owed or still waiting on into case details.
+Answer with one JSON object only, with these keys:
+"title": a short plain title, at most 8 words, like "Refund from Acme Gym".
+"other_party": the person or organisation who owes it, or "".
+"other_party_email": their email address only if the description contains it, else "".
+"category": one of ${CATEGORIES.join(', ')}.
+"what_is_owed": in a few plain words, what they owe (money, a refund, a response, a decision, a service or an action).
+"amount": the amount as a number if one is stated, else null.
+"currency": the three-letter currency code if stated or clear from a symbol, else null.
+"dates": a list of dates stated or clearly implied in the description, each {"label": what happened or is due, "date": "YYYY-MM-DD"}. Work relative dates out from today, ${today}. Never invent a date that the description does not give.
+Use only what the description says. Do not add facts.`;
+    const { value } = await askJson(
+      [{ role: 'system', content: system }, { role: 'user', content: `Description:\n"""${sentence}"""` }],
+      (raw) => validateCase(raw, sentence),
+    );
+    return value;
+  }
+
+  return { askJson, extractCase };
+}

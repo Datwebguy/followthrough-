@@ -1,0 +1,131 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { makeApp, signedIn, post, postMultipart } from './helpers.js';
+
+const EXTRACTED = {
+  title: 'Gym refund', other_party: 'Acme Gym', other_party_email: 'billing@acme.example', category: 'subscriptions',
+  what_is_owed: 'a refund of charges after cancelling', amount: 90, currency: 'GBP',
+  dates: [{ label: 'Cancelled the membership', date: '2026-09-01' }],
+};
+
+async function newCase(ctx, auth, files = []) {
+  const res = await postMultipart(ctx.app, '/cases', { csrf: auth.csrf, sentence: 'I cancelled my gym in September but they still charge me £30 a month.' }, files, auth.cookie);
+  return { res, id: Number(res.headers.get('location')?.split('/').pop()) };
+}
+
+test('signed out, the new case page and case pages go to sign-in', async () => {
+  const { app } = makeApp();
+  for (const p of ['/new', '/cases/1', '/cases/1/proof/1']) assert.equal((await app.request(p)).status, 303, p);
+});
+
+test('a new case is made from the description, and its details wait for the user to confirm', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  const { res, id } = await newCase(ctx, auth);
+  assert.equal(res.status, 303);
+  assert.equal(ctx.writerCalls.length, 1);
+  assert.match(ctx.writerCalls[0].today, /^\d{4}-\d{2}-\d{2}$/);
+  const html = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(html, /Check the details/);
+  assert.match(html, /Acme Gym/);
+  assert.match(html, /billing@acme\.example/);
+  assert.match(html, /2026-09-01/);
+  const row = ctx.db.prepare('SELECT * FROM cases WHERE id = ?').get(id);
+  assert.equal(row.status, 'needs_you');
+  assert.equal(row.details_confirmed, 0);
+  assert.equal(ctx.db.prepare('SELECT confirmed FROM deadlines WHERE case_id = ?').pluck().get(id), 0);
+});
+
+test('when the writer is down, no case is made and the words are kept', async () => {
+  const ctx = makeApp({ writerFails: true });
+  const auth = await signedIn(ctx);
+  const { res } = await newCase(ctx, auth);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /couldn(&#39;|')t read that just now/);
+  assert.match(html, /I cancelled my gym/);
+  assert.equal(ctx.db.prepare('SELECT COUNT(*) FROM cases').pluck().get(), 0);
+});
+
+test('confirming the details is checked in code', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  const { id } = await newCase(ctx, auth);
+  const bad = await post(ctx.app, `/cases/${id}/details`, { csrf: auth.csrf, title: 'Gym refund', category: 'subscriptions', other_party_email: 'nope', amount: 'lots', currency: 'POUNDS', deadline_label_0: 'Cancelled', deadline_date_0: '2026-02-31' }, auth.cookie);
+  assert.equal(bad.status, 422);
+  const text = await bad.text();
+  for (const m of [/email address doesn(&#39;|')t look right/, /amount should be a number/, /three letters/, /valid date/]) assert.match(text, m);
+  assert.equal(ctx.db.prepare('SELECT details_confirmed FROM cases WHERE id = ?').pluck().get(id), 0);
+
+  const ok = await post(ctx.app, `/cases/${id}/details`, {
+    csrf: auth.csrf, title: 'Gym refund', other_party: 'Acme Gym', other_party_email: 'billing@acme.example', category: 'subscriptions',
+    what_is_owed: 'refund', amount: '90', currency: 'gbp', deadline_label_0: 'Cancelled the membership', deadline_date_0: '2026-09-01',
+    deadline_label_1: 'Bank dispute window closes', deadline_date_1: '2026-12-20',
+  }, auth.cookie);
+  assert.equal(ok.status, 303);
+  const row = ctx.db.prepare('SELECT * FROM cases WHERE id = ?').get(id);
+  assert.equal(row.details_confirmed, 1);
+  assert.equal(row.currency, 'GBP');
+  const dl = ctx.db.prepare('SELECT label, due_at, confirmed, source FROM deadlines WHERE case_id = ? ORDER BY due_at').all(id);
+  assert.deepEqual(dl.map((d) => [d.label, d.due_at, d.confirmed, d.source]), [
+    ['Cancelled the membership', '2026-09-01', 1, 'from your description'],
+    ['Bank dispute window closes', '2026-12-20', 1, 'you'],
+  ]);
+  const page = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(page, /You confirmed the details/);
+  assert.match(page, /20 Dec 2026/);
+});
+
+test('proof is saved with the case, can be opened by its owner, and odd files are refused', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  const good = new File(['receipt text'], 'receipt.txt', { type: 'text/plain' });
+  const odd = new File(['MZ'], 'run.exe', { type: 'application/x-msdownload' });
+  const { id } = await newCase(ctx, auth, [good, odd]);
+  const ev = ctx.db.prepare('SELECT * FROM evidence WHERE case_id = ?').all(id);
+  assert.equal(ev.length, 1);
+  assert.ok(existsSync(ev[0].local_path));
+  assert.ok(ev[0].local_path.startsWith(ctx.uploadsDir));
+  const res = await ctx.app.request(`/cases/${id}/proof/${ev[0].id}`, { headers: { cookie: auth.cookie } });
+  assert.equal(await res.text(), 'receipt text');
+  assert.match(res.headers.get('content-security-policy'), /sandbox/);
+  const page = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(page, /receipt\.txt/);
+  assert.match(page, /Not added: run\.exe/);
+});
+
+test('one person can never open another person\'s case or proof', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  ctx.db.prepare("INSERT INTO users (email, created_at) VALUES ('other@example.test','n')").run();
+  const otherId = ctx.db.prepare("INSERT INTO cases (user_id, title, created_at, updated_at) VALUES (2, 'NOT-YOURS', 'n', 'n')").run().lastInsertRowid;
+  ctx.db.prepare("INSERT INTO evidence (case_id, box_file_id, name, local_path, added_at) VALUES (?, '', 'x.txt', '/etc/hostname', 'n')").run(otherId);
+  const page = await ctx.app.request(`/cases/${otherId}`, { headers: { cookie: auth.cookie } });
+  assert.equal(page.status, 404);
+  assert.ok(!(await page.text()).includes('NOT-YOURS'));
+  assert.equal((await ctx.app.request(`/cases/${otherId}/proof/1`, { headers: { cookie: auth.cookie } })).status, 404);
+  const home = await (await ctx.app.request('/', { headers: { cookie: auth.cookie } })).text();
+  assert.ok(!home.includes('NOT-YOURS'));
+  const edit = await post(ctx.app, `/cases/${otherId}/details`, { csrf: auth.csrf, title: 'hacked', category: 'refunds' }, auth.cookie);
+  assert.equal(edit.status, 404);
+  assert.equal(ctx.db.prepare('SELECT title FROM cases WHERE id = ?').pluck().get(otherId), 'NOT-YOURS');
+});
+
+test('creating a case needs the CSRF token', async () => {
+  const ctx = makeApp();
+  const auth = await signedIn(ctx);
+  const res = await postMultipart(ctx.app, '/cases', { sentence: 'I am owed a refund by a shop.' }, [], auth.cookie);
+  assert.equal(res.status, 403);
+  assert.equal(ctx.writerCalls.length, 0);
+});
+
+test('the home page groups cases and shows what came back', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  const { id } = await newCase(ctx, auth);
+  ctx.db.prepare("UPDATE cases SET status = 'closed', amount_received = 90, currency = 'GBP' WHERE id = ?").run(id);
+  const html = await (await ctx.app.request('/', { headers: { cookie: auth.cookie } })).text();
+  for (const h of ['Needs you', 'Waiting on them', 'Closed', 'What you(&#39;|\')ve got back']) assert.match(html, new RegExp(h));
+  assert.match(html, /£90\.00/);
+});
