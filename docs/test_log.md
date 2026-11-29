@@ -154,5 +154,9 @@ All HTTP 200. The longest first load was 1.15 s, after 15 minutes asleep. The 50
 ### Live writer on the Sprite
 - First email for the deposit example: 3.0 s. Subject "£850 deposit refund request"; it used only the given facts, asked for a reply by the date code supplied, and was signed with the given name. Nothing was sent.
 
-### Still to prove
-- A real email sent to an address the owner controls, after the owner taps Approve, and only one copy arriving.
+### Live, on the owner's phone (2026-11-29)
+- A real case from the owner's own situation (an X account appeal awaiting a decision). The writer read it correctly: title "Appeal decision from X Support", category Applications, date 2026-09-02: `docs/proof/step4_case_details_phone.jpg`.
+- The first try at confirming showed Fly's 502 page: the request waited 20 s for the writer and the front door gave up. The draft was still written and saved. Fixed: the writer now works in the background and the page shows progress and refreshes; per-model time limits. Checkpoint v18.
+- The owner edited and approved the email. The case shows "Sent to" the owner's own address and "Waiting on them": `docs/proof/step5_case_sent_phone.jpg`.
+- Exactly one email arrived in the owner's Gmail at 1:12 PM, signed with their name and asking for a reply by 13 December 2026: `docs/proof/step5_email_received.jpg`.
+- Result: passed.
