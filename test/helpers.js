@@ -48,7 +48,7 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
   };
   const uploadsDir = mkdtempSync(join(tmpdir(), 'ft-up-'));
   const app = createApp({ db, jobs, mailer, lease, writer, uploadsDir, now, log: () => {} });
-  return { app, db, clock, mails, sends, leases, jobs, writerCalls, uploadsDir };
+  return { app, db, clock, mails, sends, leases, jobs, writer, writerCalls, uploadsDir };
 }
 
 export const tick = () => new Promise((r) => setImmediate(r));

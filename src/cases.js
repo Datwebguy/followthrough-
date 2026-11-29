@@ -25,6 +25,35 @@ export function createCases({ db, now = Date.now }) {
     })();
   }
 
+  // A case starts from the user's words alone; the details arrive when the writer has read them.
+  function start(userId, sentence) {
+    const t = iso(now());
+    const title = sentence.replace(/\s+/g, ' ').trim().slice(0, 60);
+    const id = db.prepare(`INSERT INTO cases (user_id, title, category, status, description, working, created_at, updated_at)
+      VALUES (?, ?, 'correspondence', 'needs_you', ?, 'reading', ?, ?)`).run(userId, title, sentence, t, t).lastInsertRowid;
+    event(id, 'created', 'You described the situation.');
+    return Number(id);
+  }
+
+  // Fills in what the writer read, unless the user has already confirmed their own details.
+  function applyReading(id, d) {
+    db.transaction(() => {
+      const c = db.prepare('SELECT details_confirmed FROM cases WHERE id = ?').get(id);
+      if (!c || c.details_confirmed) return;
+      db.prepare(`UPDATE cases SET title = ?, other_party = ?, other_party_email = ?, category = ?, what_is_owed = ?,
+        amount = ?, currency = ?, updated_at = ? WHERE id = ?`)
+        .run(d.title, d.other_party, d.other_party_email, d.category, d.what_is_owed, d.amount, d.currency, iso(now()), id);
+      db.prepare('DELETE FROM deadlines WHERE case_id = ? AND confirmed = 0').run(id);
+      for (const x of d.dates) {
+        db.prepare("INSERT INTO deadlines (case_id, label, due_at, source, confirmed) VALUES (?, ?, ?, 'from your description', 0)")
+          .run(id, x.label, x.date);
+      }
+    })();
+  }
+
+  const setWorking = (id, working, error = null) =>
+    db.prepare('UPDATE cases SET working = ?, work_error = ? WHERE id = ?').run(working, error, id);
+
   const get = (userId, id) => db.prepare('SELECT * FROM cases WHERE id = ? AND user_id = ?').get(id, userId) ?? null;
   const list = (userId) => db.prepare('SELECT * FROM cases WHERE user_id = ? ORDER BY updated_at DESC').all(userId);
   const deadlines = (caseId) => db.prepare('SELECT * FROM deadlines WHERE case_id = ? ORDER BY due_at').all(caseId);
@@ -87,5 +116,5 @@ export function createCases({ db, now = Date.now }) {
   const gotBack = (userId) => db.prepare(`SELECT currency, SUM(amount_received) AS total FROM cases
     WHERE user_id = ? AND status = 'closed' AND amount_received > 0 GROUP BY currency`).all(userId);
 
-  return { create, get, list, deadlines, evidence, evidenceItem, events, addEvidence, saveDetails, gotBack, event };
+  return { create, start, applyReading, setWorking, get, list, deadlines, evidence, evidenceItem, events, addEvidence, saveDetails, gotBack, event };
 }

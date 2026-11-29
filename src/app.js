@@ -28,6 +28,28 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
   const cases = createCases({ db, now });
   const drafts = createDrafts({ db, cases, writer, mailer, now, log });
   const userName = (id) => db.prepare('SELECT name FROM users WHERE id = ?').pluck().get(id) ?? '';
+
+  // Work for the writer runs in the background, holding the Sprite awake, so no page waits on it.
+  const running = new Set();
+  function background(name, fn) {
+    const p = lease(name, fn, log).catch((err) => log(`${name}: ${err.message}`)).finally(() => running.delete(p));
+    running.add(p);
+    return p;
+  }
+
+  function readCase(caseId) {
+    cases.setWorking(caseId, 'reading');
+    return background('read-case', async () => {
+      try {
+        const kase = db.prepare('SELECT description FROM cases WHERE id = ?').get(caseId);
+        cases.applyReading(caseId, await writer.extractCase(kase.description, new Date(now()).toISOString().slice(0, 10)));
+        cases.setWorking(caseId, null);
+      } catch (err) {
+        cases.setWorking(caseId, null, "Followthrough couldn't read this just now. Fill in the details yourself, or try again.");
+        throw err;
+      }
+    });
+  }
   const app = new Hono();
 
   // --- headers on every response ---------------------------------------------------
@@ -173,16 +195,18 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     const form = c.get('form');
     const sentence = String(form.sentence ?? '').trim().slice(0, 2000);
     if (sentence.length < 10) return c.html(newCasePage(s, { sentence, error: 'Tell Followthrough a little more about what you are waiting on.' }));
-    let details;
-    try {
-      details = await lease('read-case', () => writer.extractCase(sentence, new Date(now()).toISOString().slice(0, 10)), log);
-    } catch {
-      return c.html(newCasePage(s, { sentence, error: "Followthrough couldn't read that just now. Your words are still here. Try again in a minute." }));
-    }
-    const id = cases.create(s.userId, sentence, details);
+    const id = cases.start(s.userId, sentence);
     const problems = await storeProof(id, filesFrom(form));
     for (const p of problems) cases.event(id, 'proof_problem', `Not added: ${p}`);
+    readCase(id);
     return c.redirect(`/cases/${id}`, 303);
+  });
+
+  app.post('/cases/:id/read', (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    if (!kase.details_confirmed && !kase.working) readCase(kase.id);
+    return c.redirect(`/cases/${kase.id}`, 303);
   });
 
   const caseOr404 = (c) => {
@@ -198,26 +222,30 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     ...extra,
   }), extra.errors?.length ? 422 : 200);
 
-  // Writes a draft. A writer failure is recorded in plain words; the user can ask again.
-  async function writeDraft(userId, caseId, kind) {
-    try {
-      await lease('write-email', () => drafts.prepare(userId, caseId, kind), log);
-      return true;
-    } catch (err) {
-      log(`draft not written for case ${caseId}: ${err.message}`);
-      cases.event(caseId, 'draft_failed', "The email couldn't be written just now. Try again in a minute.");
-      return false;
-    }
+  // Writes a draft in the background. A failure is recorded in plain words; the user can ask again.
+  function writeDraft(userId, caseId, kind) {
+    cases.setWorking(caseId, 'writing');
+    return background('write-email', async () => {
+      try {
+        await drafts.prepare(userId, caseId, kind);
+        cases.setWorking(caseId, null);
+      } catch (err) {
+        cases.setWorking(caseId, null, "The email couldn't be written just now. Try again in a minute.");
+        cases.event(caseId, 'draft_failed', "The email couldn't be written just now.");
+        throw err;
+      }
+    });
   }
 
   app.get('/cases/:id', (c) => {
     const kase = caseOr404(c);
-    return kase ? caseView(c, kase, { editing: c.req.query('edit') === '1' }) : notFound(c);
+    return kase ? caseView(c, kase, { editing: c.req.query('edit') === '1' && !kase.working }) : notFound(c);
   });
 
   app.post('/cases/:id/details', async (c) => {
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
+    if (kase.working === 'reading') return c.redirect(`/cases/${kase.id}`, 303);
     const s = c.get('session');
     const form = c.get('form');
     const name = String(form.your_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -226,15 +254,15 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     if (result.errors) return caseView(c, { ...kase, ...form }, { errors: result.errors });
     if (name && !userName(s.userId)) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, s.userId);
     // The first time the details are confirmed, the first email is written straight away.
-    if (!kase.details_confirmed && drafts.forCase(kase.id).length === 0) await writeDraft(s.userId, kase.id, 'first');
+    if (!kase.details_confirmed && drafts.forCase(kase.id).length === 0) writeDraft(s.userId, kase.id, 'first');
     return c.redirect(`/cases/${kase.id}`, 303);
   });
 
   app.post('/cases/:id/draft', async (c) => {
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
-    if (kase.details_confirmed && !drafts.pendingFor(kase.id)) {
-      await writeDraft(c.get('session').userId, kase.id, drafts.forCase(kase.id).some((d) => d.status === 'sent') ? 'follow_up' : 'first');
+    if (kase.details_confirmed && !drafts.pendingFor(kase.id) && !kase.working) {
+      writeDraft(c.get('session').userId, kase.id, drafts.forCase(kase.id).some((d) => d.status === 'sent') ? 'follow_up' : 'first');
     }
     return c.redirect(`/cases/${kase.id}`, 303);
   });
@@ -306,5 +334,6 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
   doorbell('email', 30);
   doorbell('tick', 6);
 
+  app.idle = () => Promise.all([...running]);
   return app;
 }

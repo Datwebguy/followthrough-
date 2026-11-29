@@ -23,9 +23,10 @@ export function createGateway({ fetchImpl = fetch, now = Date.now } = {}) {
     return found.gateway_base_url;
   }
 
-  async function request(provider, method, path, { json, headers = {} } = {}) {
+  async function request(provider, method, path, { json, headers = {}, timeoutMs = 60_000 } = {}) {
     const res = await fetchImpl(`${await baseUrl(provider)}${path}`, {
       method,
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
       body: json ? JSON.stringify(json) : undefined,
     });

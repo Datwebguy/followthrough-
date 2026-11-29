@@ -41,22 +41,25 @@ function fakeGateway(answers) {
 }
 
 test('a busy or badly answering model moves on to the next one', async () => {
-  const gw = fakeGateway([Object.assign(new Error('busy'), { status: 429 }), 'not json', '{"title":"Deposit back","category":"deposits","dates":[]}']);
-  const writer = createWriter({ gateway: gw, models: () => ['a', 'b', 'c'], log: () => {} });
+  const busy = () => Object.assign(new Error('busy'), { status: 429 });
+  const gw = fakeGateway([busy(), busy(), 'not json', '{"title":"Deposit back","category":"deposits","dates":[]}']);
+  const waits = [];
+  const writer = createWriter({ gateway: gw, models: () => ['a', 'b', 'c'], log: () => {}, sleep: async (ms) => { waits.push(ms); } });
   const v = await writer.extractCase('My landlord kept my deposit', '2026-12-01');
   assert.equal(v.title, 'Deposit back');
-  assert.deepEqual(gw.calls, ['a', 'b', 'c']);
+  assert.deepEqual(gw.calls, ['a', 'a', 'b', 'c']); // the fastest model gets one short wait, then the next ones
+  assert.deepEqual(waits, [1500]);
 });
 
 test('a model that refuses JSON mode is asked again without it', async () => {
   const gw = fakeGateway([Object.assign(new Error('bad request'), { status: 400 }), '{"title":"X"}']);
-  const writer = createWriter({ gateway: gw, models: () => ['a'], log: () => {} });
+  const writer = createWriter({ gateway: gw, models: () => ['a'], log: () => {}, sleep: async () => {} });
   assert.equal((await writer.extractCase('something owed to me', '2026-12-01')).title, 'X');
   assert.deepEqual(gw.calls, ['a', 'a']);
 });
 
 test('when every model fails, the writer says so instead of making something up', async () => {
   const gw = fakeGateway(['nope', 'still nope']);
-  const writer = createWriter({ gateway: gw, models: () => ['a', 'b'], log: () => {} });
+  const writer = createWriter({ gateway: gw, models: () => ['a', 'b'], log: () => {}, sleep: async () => {} });
   await assert.rejects(writer.extractCase('something owed to me', '2026-12-01'), /not available/);
 });

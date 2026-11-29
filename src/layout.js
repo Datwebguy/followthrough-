@@ -39,10 +39,11 @@ summary{cursor:pointer}
 `;
 
 // `nav` is extra HTML for the right side of the header, such as the sign out button.
-export function page(title, body, { nav = '' } = {}) {
+export function page(title, body, { nav = '', refresh = 0 } = {}) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+${refresh ? `<meta http-equiv="refresh" content="${Number(refresh)}">` : ''}
 <title>${esc(title)} · Followthrough</title><style>${css}</style>
 <script src="/assets/app.js" defer></script></head>
 <body><header><a href="/">Followthrough</a>${nav}</header><main>${body}</main>

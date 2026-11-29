@@ -66,23 +66,29 @@ export function validateDraft(raw) {
   return { subject, body, reason: str(raw?.reason, 300) };
 }
 
-export function createWriter({ gateway, models = () => DEFAULT_MODELS, log = console.log }) {
+export function createWriter({ gateway, models = () => DEFAULT_MODELS, log = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   // Tries each model in turn. A busy, failing or badly answering model moves on to the next.
   async function askJson(messages, validate) {
     const errors = [];
-    for (const model of models()) {
-      for (const jsonMode of [true, false]) {
+    for (const [i, model] of models().entries()) {
+      let jsonMode = true;
+      let waited = false;
+      for (;;) {
         try {
           const res = await gateway.request('openrouter', 'POST', '/v1/chat/completions', {
             // Thinking models are asked to think briefly, so the answer isn't cut off.
             json: { model, messages, temperature: 0.2, max_tokens: 4000, reasoning: { effort: 'low', exclude: true },
               ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) },
+            // The fastest model gets a short limit, so a slow answer moves on to the next model.
+            timeoutMs: i === 0 ? 15_000 : 40_000,
           });
           const text = res?.choices?.[0]?.message?.content;
           return { value: validate(parseJson(text)), model };
         } catch (err) {
           errors.push(`${model}: ${err.message}`);
-          if (err.status !== 400) break; // only a refused JSON mode is worth retrying without it
+          if (err.status === 400 && jsonMode) { jsonMode = false; continue; }          // refused JSON mode: ask plainly
+          if (err.status === 429 && i === 0 && !waited) { waited = true; await sleep(1500); continue; } // busy: one short wait
+          break;
         }
       }
     }

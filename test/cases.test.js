@@ -11,6 +11,7 @@ const EXTRACTED = {
 
 async function newCase(ctx, auth, files = []) {
   const res = await postMultipart(ctx.app, '/cases', { csrf: auth.csrf, sentence: 'I cancelled my gym in September but they still charge me £30 a month.' }, files, auth.cookie);
+  await ctx.app.idle();
   return { res, id: Number(res.headers.get('location')?.split('/').pop()) };
 }
 
@@ -37,15 +38,37 @@ test('a new case is made from the description, and its details wait for the user
   assert.equal(ctx.db.prepare('SELECT confirmed FROM deadlines WHERE case_id = ?').pluck().get(id), 0);
 });
 
-test('when the writer is down, no case is made and the words are kept', async () => {
+test('when the writer is down, the case keeps the words and offers to try again or fill in by hand', async () => {
   const ctx = makeApp({ writerFails: true });
   const auth = await signedIn(ctx);
-  const { res } = await newCase(ctx, auth);
-  assert.equal(res.status, 200);
-  const html = await res.text();
-  assert.match(html, /couldn(&#39;|')t read that just now/);
+  const { res, id } = await newCase(ctx, auth);
+  assert.equal(res.status, 303);
+  const html = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(html, /couldn(&#39;|')t read this just now/);
+  assert.match(html, /Try again/);
   assert.match(html, /I cancelled my gym/);
-  assert.equal(ctx.db.prepare('SELECT COUNT(*) FROM cases').pluck().get(), 0);
+  assert.match(html, /Check the details/);
+});
+
+test('while the writer reads, the page says so, refreshes itself and holds the form back', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  let release;
+  const slow = new Promise((r) => (release = r));
+  const original = ctx.writer.extractCase;
+  ctx.writer.extractCase = async (...a) => { await slow; return original(...a); };
+  const res = await postMultipart(ctx.app, '/cases', { csrf: auth.csrf, sentence: 'I cancelled my gym in September but they still charge me.' }, [], auth.cookie);
+  assert.equal(res.status, 303); // answered at once, not after the writer
+  const id = Number(res.headers.get('location').split('/').pop());
+  const html = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(html, /Reading what you wrote/);
+  assert.match(html, /http-equiv="refresh"/);
+  assert.ok(!/Check the details/.test(html));
+  release();
+  await ctx.app.idle();
+  const after = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(after, /Acme Gym/);
+  assert.ok(!/http-equiv="refresh"/.test(after));
 });
 
 test('confirming the details is checked in code', async () => {

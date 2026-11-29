@@ -7,10 +7,12 @@ const EXTRACTED = { title: 'Gym refund', other_party: 'Acme Gym', other_party_em
 // Makes a case and confirms its details, which writes the first draft.
 async function readyCase(ctx, auth, { email = 'billing@acme.example', name = 'Test Owner' } = {}) {
   const res = await postMultipart(ctx.app, '/cases', { csrf: auth.csrf, sentence: 'I cancelled my gym in September but they still charge me.' }, [], auth.cookie);
+  await ctx.app.idle();
   const id = Number(res.headers.get('location').split('/').pop());
   const fields = { csrf: auth.csrf, title: 'Gym refund', other_party: 'Acme Gym', other_party_email: email, category: 'subscriptions', what_is_owed: 'a refund' };
   if (name) fields.your_name = name;
   const conf = await post(ctx.app, `/cases/${id}/details`, fields, auth.cookie);
+  await ctx.app.idle();
   const draft = ctx.db.prepare('SELECT * FROM drafts WHERE case_id = ?').get(id);
   return { id, conf, draft };
 }
@@ -151,4 +153,25 @@ test('when the writer is down, no draft is made and the user can ask again', asy
   assert.match(html, /couldn(&#39;|')t be written just now/);
   assert.match(html, /Write the email/);
   assert.equal(ctx.sends.length, 0);
+});
+
+test('confirming answers at once; the page shows the email being written, then the email', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  let release;
+  const slow = new Promise((r) => (release = r));
+  const original = ctx.writer.draftEmail;
+  ctx.writer.draftEmail = async (a) => { await slow; return original(a); };
+  const res = await postMultipart(ctx.app, '/cases', { csrf: auth.csrf, sentence: 'I cancelled my gym in September but they still charge me.' }, [], auth.cookie);
+  await ctx.app.idle();
+  const id = Number(res.headers.get('location').split('/').pop());
+  const conf = await post(ctx.app, `/cases/${id}/details`, { csrf: auth.csrf, your_name: 'Test Owner', title: 'Gym refund', category: 'subscriptions', other_party_email: 'billing@acme.example' }, auth.cookie);
+  assert.equal(conf.status, 303);
+  const during = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(during, /Writing the email/);
+  assert.match(during, /http-equiv="refresh"/);
+  release();
+  await ctx.app.idle();
+  const after = await (await ctx.app.request(`/cases/${id}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(after, /Approve and send/);
 });
