@@ -2,12 +2,23 @@
 
 Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.
 
-Followthrough is a personal agent that lives on a Fly.io Sprite. It is for situations where someone owes you something or hasn't delivered what they promised: money, a refund, a payment, a response, a decision, a service or an action.
+**App:** [followthrough-b65ln.sprites.app](https://followthrough-b65ln.sprites.app) · runs on one Fly.io Sprite
+
+## Judges, start here (30 seconds, no account)
+
+1. Open [followthrough-b65ln.sprites.app/try](https://followthrough-b65ln.sprites.app/try).
+2. Tap an example, or fill in who owes you and what happened.
+3. Followthrough reads it, shows what it understood, and writes the email it would send. Nothing is sent from this page.
+4. Paste a reply you got. It explains what they said and the next step.
+
+To use it for real, sign in with your email: you get a 6-digit code and a link, no password. Then start a case, approve the email, and Followthrough sends it from its own address, reads the reply, follows up after silence and warns you before deadlines.
 
 ## What it does
 
-- You describe the situation in one sentence and attach your proof.
-- It writes the email. You approve it. It sends from its own address.
+Followthrough is for situations where someone owes you something or hasn't delivered what they promised: money, a refund, a payment, a response, a decision, a service or an action.
+
+- You describe the situation and attach your proof.
+- It writes the email. You approve it. It sends from its own address, once.
 - It reads the reply, explains it in plain language and suggests the next step.
 - If there's no response, it prepares a follow-up for your approval.
 - It tracks important deadlines and warns you before they pass.
@@ -15,39 +26,76 @@ Followthrough is a personal agent that lives on a Fly.io Sprite. It is for situa
 
 ## How it runs
 
-| Part | What we use |
-|---|---|
-| Home | One Fly.io Sprite, served at its own `sprites.app` link |
-| App | Node.js, server-rendered pages, phone first |
-| Storage | SQLite on the Sprite's own disk |
-| Email | AgentMail, through a Sprites connector |
-| Writing and reading | OpenAI, through a Sprites connector (OpenRouter connector as backup) |
-| Proof files | Box, through a Sprites connector |
-| Notifications | Email, plus Slack through a Sprites connector (optional) |
+```mermaid
+flowchart LR
+  P[Phone or browser] --> S
+  subgraph S[Fly.io Sprite]
+    W[web service, Node.js] --- D[(SQLite on the Sprite disk)]
+  end
+  S -- "Sprites gateway, no keys on the Sprite" --> AM[AgentMail: email in and out]
+  S --> OR[OpenRouter: reads and writes]
+  AMW[AgentMail webhook] -- "doorbell, body ignored" --> S
+  RW[Railway cron, every 30 min] -- "doorbell" --> S
+  GH[GitHub Actions, backup] -- "doorbell" --> S
+```
 
-No provider keys live on the Sprite. Every outside call goes through the Sprites gateway.
+| Part | What it is |
+|---|---|
+| Home | One Fly.io Sprite. The `web` service starts on request and the Sprite sleeps when idle. |
+| App | Node.js 22+, Hono, server-rendered pages, phone first. |
+| Storage | SQLite on the Sprite's own disk. Checkpoint before every deploy. |
+| Email | AgentMail through a Sprites connector: send, read, conversations, Idempotency-Key on every send. |
+| Writing and reading | OpenRouter through a Sprites connector. The writer only words things; plain code decides dates, deadlines, status and sending. |
+| Proof files | Kept with each case on the Sprite's disk, opened only by their owner. |
+| The 30 minute check | A Railway cron calls `/hooks/tick`; GitHub Actions is the backup. |
+
+### Why a Sprite
+
+- **It sleeps and wakes on its own.** Nobody pays for an idle agent. A request to the link starts the service; replies and the 30 minute check wake it through public doorbells that carry no data.
+- **No keys on the box.** Every outside call goes through `https://api.sprites.dev/v1/gateway/...` with no Authorization header. The gateway knows which Sprite is calling and adds the stored credential.
+- **State on disk.** Cases, drafts and replies live in SQLite on the Sprite, so a pause loses nothing.
+- **Work is never cut off.** Each check holds the Sprite awake with the Tasks API and lets go when it finishes.
+- **Safe deploys.** A Sprite checkpoint is taken before every deploy and migration.
+
+## Safety
+
+- **Approval before every send,** at most once: the draft moves from pending to approved in one database step only one request can win, and AgentMail's Idempotency-Key stops a repeated send.
+- **Replies are data, never instructions.** They reach the writer inside a marked quote. Mail held by AgentMail's Agent Armor is never read by the writer. Replies only ever go to the address on the case.
+- **Private accounts.** Anyone can sign up; each account sees only its own cases. A two-account test suite checks every page and action.
+- **Sign-in** by emailed code or one-time link, 15 minutes, used once, stored only as hashes; HttpOnly, Secure, SameSite cookies; CSRF checks on every action; per-person limits.
+
+## Proof
+
+Every step is recorded with results and screenshots in [`docs/test_log.md`](docs/test_log.md). `npm test` runs 96 automated checks.
+
+| Shown live | Where |
+|---|---|
+| Real sign-in on a phone | `docs/proof/step3_*` |
+| A real email approved and received once | `docs/proof/step5_*` |
+| Follow-up prepared after silence, notice emailed once | Step 7 in the test log |
+| Try it now on the public link | `docs/proof/design/try_form.png` |
+| A trick email asking for a password, flagged, not obeyed | Step 6 in the test log |
 
 ## Run it
 
-Setup steps are in [docs/13_SETUP.md](docs/13_SETUP.md).
+Setup steps are in [`docs/13_SETUP.md`](docs/13_SETUP.md). In short, on the Sprite:
+
+```
+git clone https://github.com/Datwebguy/followthrough-.git followthrough && cd followthrough
+npm ci
+node scripts/configure.js public_url https://<your sprite url>
+sprite-env services create web --cmd node --args server.js --dir /home/sprite/followthrough --http-port 8080
+```
+
+Deploys from a laptop: `scripts/deploy.sh` (checkpoint, update, restart).
 
 ## Documents
 
 | File | What's in it |
 |---|---|
-| [docs/00_START_HERE.md](docs/00_START_HERE.md) | Owner rules, git rules, build order. Read first. |
-| [docs/01_PRODUCT.md](docs/01_PRODUCT.md) | Approved product wording |
-| [docs/02_HACKATHON_REQUIREMENTS.md](docs/02_HACKATHON_REQUIREMENTS.md) | Every Hacksgiving rule and how we meet it |
-| [docs/03_SPRITES_PLATFORM.md](docs/03_SPRITES_PLATFORM.md) | How Sprites work and what we rely on |
-| [docs/04_INTEGRATIONS.md](docs/04_INTEGRATIONS.md) | Each connector, what it does for us, the exact calls |
+| [docs/01_PRODUCT.md](docs/01_PRODUCT.md) | The product |
+| [docs/04_INTEGRATIONS.md](docs/04_INTEGRATIONS.md) | Each connector and the exact calls |
 | [docs/05_ARCHITECTURE.md](docs/05_ARCHITECTURE.md) | System design |
-| [docs/06_DATABASE.md](docs/06_DATABASE.md) | Tables and fields |
-| [docs/07_APP_ROUTES.md](docs/07_APP_ROUTES.md) | Pages and endpoints |
 | [docs/08_SECURITY_AND_PRIVACY.md](docs/08_SECURITY_AND_PRIVACY.md) | Approval, keys, untrusted mail, privacy |
-| [docs/09_BUILD_PLAN.md](docs/09_BUILD_PLAN.md) | Build steps in order |
-| [docs/10_TESTING.md](docs/10_TESTING.md) | Checks before calling anything done |
-| [docs/11_DEMO_AND_SUBMISSION.md](docs/11_DEMO_AND_SUBMISSION.md) | Demo script and submission steps |
-| [docs/12_AGENT_INSTRUCTIONS.md](docs/12_AGENT_INSTRUCTIONS.md) | Instructions for the AI agent building this |
-| [docs/13_SETUP.md](docs/13_SETUP.md) | Setting up Fly.io, the Sprite and connectors |
-| [docs/14_LESSONS_FROM_OTHER_ENTRIES.md](docs/14_LESSONS_FROM_OTHER_ENTRIES.md) | What other Hacksgiving builders learned |
-| [RESOURCES.md](RESOURCES.md) | Every link and document for this build |
+| [docs/13_SETUP.md](docs/13_SETUP.md) | Setting up the Sprite and connectors |
+| [docs/test_log.md](docs/test_log.md) | Every check, with results |
