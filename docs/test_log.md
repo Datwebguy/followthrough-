@@ -70,9 +70,27 @@ Studied before building (ideas only, no code copied): Roost (sign-in, mail readi
 - Migrations applied: `001_init.sql`, `002_signin_and_limits.sql`.
 - Keep-awake against the real Tasks API: during a lease, `GET /v1/tasks` listed the task with an expiry five minutes ahead. After release the list was empty.
 
-### Still to prove (needs the owner's address, or the link made public)
-- A real sign-in code and link emailed to the owner's address, then used once on the phone. Blocked: the address was left blank.
-- The link made public, only after the live sign-in works.
-- Waking on request: a stopped or paused service starts again on a request to the public link (Roost reported that a stopped service did not).
+### Live sign-in with the owner's real address (2026-11-29)
+- The owner's address was saved on the Sprite only (`scripts/configure.js owner`), not in the repo.
+- First tries sent nothing: the AgentMail connector's access had been switched off in the dashboard ("connection denies all sprites by default"). The owner turned it back on.
+- The next try still sent nothing, because the app kept the old connector list for 5 minutes. Fixed: a missing connector re-reads the list once (`test/gateway.test.js`). Checkpoint v8 before that deploy.
+- Then the email arrived in the owner's Gmail with a code and a link.
+- The first code entry hit Fly's "The Sprite isn't answering" page (HTTP 502) while the Sprite woke: `docs/proof/step3_502_on_wake.jpg`. The app itself had no record of that request.
+- A later entry said "That didn't work": the owner typed the code from the earlier email, and the app only checked the newest code. Fixed: every code still within its 15 minutes works, wrong guesses count across all of them, and signing in voids the rest (`test/signin.test.js`, 3 new tests). Checkpoint v9 before that deploy.
+- The owner then signed in on the phone with the emailed code at 09:57:28 UTC: `docs/proof/step3_code_waking.jpg` (the "Waking up" note showing while the request waited) and `docs/proof/step3_signed_in.jpg` (home page with Sign out). The database shows that code as used, with one 30 day session.
+
+### Link made public (2026-11-29, after the live sign-in worked)
+- `sprite config update --url-auth public`. Checked from outside the Sprite:
+  - `GET /`: HTTP 303 to `/signin` (0.33 s, Sprite was cold before the request).
+  - `GET /signin`, `/demo`, `/healthz`: HTTP 200.
+  - `POST /signout` signed out: HTTP 401.
+
+### Waking on request (Roost's warning)
+- Service stopped by hand (`sprite-env services stop web`): its state became "failed" and it did **not** start on request. Three requests to the public link got HTTP 502 (0.4 s, 30.3 s, 30.5 s). Started again by hand: HTTP 200 in 0.21 s.
+- Service crashed (`kill -9`): the runtime restarted it within 5 seconds and the link answered HTTP 200 in 0.10 s.
+- Rule: never stop the service by hand. `scripts/deploy.sh` uses restart, not stop.
+
+### Still to prove
+- Wake times after real pauses (1, 3, 7 and 15 minutes idle), measured from outside.
 - The 30 minute check running on schedule from GitHub Actions. Blocked: scheduled workflows only run from the default branch, so `tick.yml` has to reach `main`.
 - cron-job.org as a second caller (owner action).

@@ -21,6 +21,7 @@ A hardware-isolated Linux computer for agents: 8 vCPUs, managed memory and 100 G
   sprite-env services create web --cmd node --args "server.js" --dir /home/sprite/followthrough --http-port 8080
   ```
 - Logs: `/.sprite/logs/services/web.log`
+- Tested on our Sprite (Nov 29, 2026): a service **stopped by hand** stays down and the URL answers 502, even on request. A **crashed** service is restarted by the runtime within seconds. So never stop `web` by hand; restart it.
 
 ## The Sprite URL
 - The format is `https://<name>-<org-id>.sprites.app`. Run `sprite info` to see it.
