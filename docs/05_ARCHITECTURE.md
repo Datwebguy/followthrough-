@@ -65,7 +65,7 @@ On the daily wake, deadlines inside their warning window (default 5 days before)
 The user records the outcome and, if it's money, the amount received. The case moves to Closed.
 
 ## Daily wake
-The Sprite can't wake itself on a timer. A scheduled job outside it calls `POST /hooks/tick` once a day. We'll use a scheduled GitHub Actions workflow in this repo, since a public link and a plain request are all it needs. The tick does nothing but start the checks.
+The Sprite can't wake itself on a timer. A scheduled job outside it calls `POST /hooks/tick` every 30 minutes. That catches any missed email doorbell, and deadline notices still go out only once. We'll use a scheduled GitHub Actions workflow in this repo, since a public link and a plain request are all it needs. The tick does nothing but start the checks.
 
 ## Stack
 - Node.js 22, Hono (small web framework) and server-rendered HTML with a little plain JavaScript.
