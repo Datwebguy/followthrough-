@@ -75,12 +75,15 @@ export function createDrafts({ db, cases, writer, mailer, now = Date.now, log = 
       const d = db.prepare('SELECT * FROM drafts WHERE id = ?').get(id);
       if (d.status !== 'approved') return d.status === 'sent' ? 'already' : 'not_sent';
       try {
-        // Follow-ups and replies go into the same conversation, so the other side sees the whole thread.
-        const last = d.kind === 'first' ? null : db.prepare(`SELECT agentmail_message_id FROM messages
-          WHERE case_id = ? AND agentmail_message_id IS NOT NULL ORDER BY at DESC LIMIT 1`).pluck().get(d.case_id);
-        const res = last
-          ? await mailer.reply({ messageId: last, text: d.body, idempotencyKey: d.idempotency_key })
-          : await mailer.send({ to: d.to_addr, subject: d.subject, text: d.body, idempotencyKey: d.idempotency_key });
+        // Replies and follow-ups stay in the same conversation, but only by answering a message that
+        // came from the address on the case. Mail from any other address is never answered directly:
+        // a new email goes to the case's address instead.
+        const answerTo = d.kind === 'first' ? null : db.prepare(`SELECT agentmail_message_id FROM messages
+          WHERE case_id = ? AND direction = 'in' AND held = 0 AND lower(from_addr) = lower(?) AND agentmail_message_id IS NOT NULL
+          ORDER BY at DESC LIMIT 1`).pluck().get(d.case_id, d.to_addr);
+        const res = answerTo
+          ? await mailer.reply({ messageId: answerTo, text: d.body, idempotencyKey: d.idempotency_key })
+          : await mailer.send({ to: d.to_addr, subject: d.kind === 'first' || /^re:/i.test(d.subject) ? d.subject : `Re: ${d.subject}`, text: d.body, idempotencyKey: d.idempotency_key });
         const t = iso(now());
         db.transaction(() => {
           db.prepare("UPDATE drafts SET status = 'sent', sent_message_id = ?, error = NULL WHERE id = ?").run(res?.message_id ?? null, id);

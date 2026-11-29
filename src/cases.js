@@ -55,7 +55,8 @@ export function createCases({ db, now = Date.now }) {
     db.prepare('UPDATE cases SET working = ?, work_error = ? WHERE id = ?').run(working, error, id);
 
   const get = (userId, id) => db.prepare('SELECT * FROM cases WHERE id = ? AND user_id = ?').get(id, userId) ?? null;
-  const list = (userId) => db.prepare('SELECT * FROM cases WHERE user_id = ? ORDER BY updated_at DESC').all(userId);
+  const list = (userId) => db.prepare(`SELECT c.*, (SELECT MAX(at) FROM messages m WHERE m.case_id = c.id AND m.direction = 'in') AS last_reply_at
+    FROM cases c WHERE c.user_id = ? ORDER BY c.updated_at DESC`).all(userId);
   const deadlines = (caseId) => db.prepare('SELECT * FROM deadlines WHERE case_id = ? ORDER BY due_at').all(caseId);
   const evidence = (caseId) => db.prepare('SELECT * FROM evidence WHERE case_id = ? ORDER BY added_at').all(caseId);
   const events = (caseId) => db.prepare('SELECT * FROM events WHERE case_id = ? ORDER BY id DESC').all(caseId);

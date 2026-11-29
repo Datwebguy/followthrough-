@@ -29,7 +29,11 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
       return { message_id: `<m${sendCount}@test>`, thread_id: `t${sendCount}` };
     },
     reply: async (m) => { sends.push({ ...m, reply: true }); sendCount++; return { message_id: `<m${sendCount}@test>`, thread_id: 't1' }; },
+    // A pretend inbox for tests: newest first, like AgentMail.
+    list: async () => inbox.map(({ full, ...m }) => m),
+    get: async (id) => inbox.find((m) => m.message_id === id)?.full ?? null,
   };
+  const inbox = [];
   const leases = [];
   const lease = async (purpose, fn) => { leases.push({ purpose, open: true }); const l = leases.at(-1); try { return await fn(); } finally { l.open = false; } };
   const jobs = createJobs({ db, lease, now, log: () => {} });
@@ -40,6 +44,11 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
       if (writerFails) throw new Error('down');
       return validateCase(extracted ?? { title: 'Test case', category: 'refunds', dates: [] }, sentence);
     },
+    explainReply: async ({ text }) => {
+      writerCalls.push({ explain: text });
+      if (writerFails) throw new Error('down');
+      return { said: 'They say the refund is on its way.', next_step: 'Wait for the refund.', needs_reply: /reply please/i.test(text) };
+    },
     draftEmail: async (args) => {
       writerCalls.push({ draft: args });
       if (writerFails || draftFails) throw new Error('down');
@@ -48,7 +57,7 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
   };
   const uploadsDir = mkdtempSync(join(tmpdir(), 'ft-up-'));
   const app = createApp({ db, jobs, mailer, lease, writer, uploadsDir, now, log: () => {} });
-  return { app, db, clock, mails, sends, leases, jobs, writer, writerCalls, uploadsDir };
+  return { app, db, clock, mails, sends, leases, jobs, writer, writerCalls, uploadsDir, inbox };
 }
 
 export const tick = () => new Promise((r) => setImmediate(r));

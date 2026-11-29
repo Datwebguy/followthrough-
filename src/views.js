@@ -24,7 +24,8 @@ export function nextLine(c, draft) {
   if (c.working === 'writing') return 'Writing the email…';
   if (c.status === 'closed') return c.outcome || 'Done';
   if (!c.details_confirmed) return 'Check the details';
-  if (draft?.status === 'pending') return `Approve the email${c.other_party ? ` to ${c.other_party}` : ''}`;
+  if (draft?.status === 'pending') return draft.kind === 'reply' ? 'Approve your reply' : `Approve the email${c.other_party ? ` to ${c.other_party}` : ''}`;
+  if (c.status === 'needs_you' && c.last_reply_at) return `${c.other_party || 'They'} replied`;
   if (c.status === 'waiting' && c.last_sent_at) return `Sent ${fmtDate(c.last_sent_at, false)} · follow-up ${fmtDate(addDays(c.last_sent_at, c.follow_up_days), false)}`;
   return c.other_party || 'Open the case';
 }
@@ -123,16 +124,31 @@ ${canSend
 <form method="post" action="/drafts/${d.id}/reject" style="display:flex">${csrfField(s)}<button class="ghost wide" type="submit">Drop</button></form></div>`;
 }
 
+// The latest reply, explained: what they said and the next step.
+function replyCard(s, c, latest, draft) {
+  if (!latest || latest.direction !== 'in') return '';
+  if (latest.held) {
+    return `<div class="card"><div class="lbl">New reply</div><p class="note" style="margin:0">A reply from ${esc(c.other_party || 'them')} is held for a safety check. Followthrough won't read or answer it on its own.</p></div>`;
+  }
+  const write = !draft && c.status !== 'closed'
+    ? `<form method="post" action="/cases/${c.id}/draft" style="margin-top:12px">${csrfField(s)}<button class="${latest.needs_reply ? 'or ' : 'ghost '}wide" type="submit">Write a reply</button></form>` : '';
+  return `<div class="card"><div class="lbl">What they said</div>
+<p class="said">${latest.explanation ? esc(latest.explanation) : 'Reading their reply…'}</p>
+${latest.next_step ? `<div class="lbl">Next step</div><p style="margin:0">${esc(latest.next_step)}</p>` : ''}${write}
+<details style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><summary class="small">Their full reply</summary><pre class="mail" style="margin-top:8px">${esc(latest.text)}</pre></details></div>`;
+}
+
 function waitingCard(s, c) {
   if (c.status !== 'waiting' || !c.last_sent_at) return '';
   const follow = addDays(c.last_sent_at, c.follow_up_days);
   return `<div class="card"><div class="lbl">Waiting on them</div>
 <div class="k"><span>Sent</span><b>${esc(fmtDate(c.last_sent_at))}</b></div>
 <div class="k"><span>Follow-up</span><b>${esc(fmtDate(follow))}</b></div>
-<form method="post" action="/cases/${c.id}/draft" style="margin-top:10px">${csrfField(s)}<button class="ghost wide" type="submit">Write a follow-up now</button></form></div>`;
+<div class="row2" style="margin-top:10px"><form method="post" action="/cases/${c.id}/check" style="display:flex">${csrfField(s)}<button class="ghost wide" type="submit">${icon('refresh-cw')}Check for a reply</button></form>
+<form method="post" action="/cases/${c.id}/draft" style="display:flex">${csrfField(s)}<button class="ghost wide" type="submit">Follow up now</button></form></div></div>`;
 }
 
-export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [], tab = 'now', list = '', shell }) {
+export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [], tab = 'now', list = '', shell, checked = false }) {
   const stage = c.status === 'closed' ? 5 : sent.some((m) => m.direction === 'in') ? 3 : sent.length ? 2 : 1;
   const prog = `<div class="prog">${[1, 2, 3, 4, 5].map((i) => `<i class="${i < stage ? 'on' : i === stage ? 'now' : ''}"></i>`).join('')}</div>
 <div class="plab"><span>Told</span><span>Sent</span><span>Reply</span><span>Next</span><span>Outcome</span></div>`;
@@ -146,11 +162,14 @@ export function casePage(s, c, { deadlines, evidence, events, errors = [], editi
       ? `<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><b>${c.working === 'reading' ? 'Reading what you wrote' : 'Writing the email'}</b><div class="soft small">A few seconds. This page updates by itself.</div></div></div>` : '';
     const retry = !c.working && c.work_error
       ? `<div class="card"><p class="note">${esc(c.work_error)}</p><form method="post" action="/cases/${c.id}/${c.details_confirmed ? 'draft' : 'read'}">${csrfField(s)}<button class="wide" type="submit">${icon('refresh-cw')}Try again</button></form></div>` : '';
-    const action = c.working ? '' : (!c.details_confirmed ? detailsForm(s, c, deadlines, [], needName) : draftCard(s, c, draft, hasAnyDraft, editing) || waitingCard(s, c));
+    const latest = sent[sent.length - 1];
+    const reply = c.working ? '' : replyCard(s, c, latest, draft);
+    const action = c.working ? '' : (!c.details_confirmed ? detailsForm(s, c, deadlines, [], needName) : draftCard(s, c, draft, hasAnyDraft, editing) || (reply ? '' : waitingCard(s, c)));
     const today = new Date().toISOString().slice(0, 10);
     const nextDate = deadlines.filter((d) => d.confirmed && d.due_at.slice(0, 10) >= today).sort((a, b) => a.due_at.localeCompare(b.due_at))[0];
     const recent = events.slice(0, 4).map((e) => `<p><span class="when">${esc(fmtDate(e.at, false))}</span><span>${esc(e.detail)}</span></p>`).join('');
-    body = `${busy}${retry}${action}
+    const checking = checked ? '<p class="note" style="background:var(--wait-bg);color:var(--wait)">Checking for new mail. This page updates in a moment.</p>' : '';
+    body = `${checking}${busy}${retry}${reply}${action}
 ${nextDate ? `<div class="card"><div class="k"><span>${esc(nextDate.label)}</span><b>${esc(fmtDate(nextDate.due_at))}</b></div></div>` : ''}
 <div class="acts" style="margin-top:14px">${recent}</div>`;
   } else if (t === 'emails') {
@@ -178,7 +197,7 @@ ${nextDate ? `<div class="card"><div class="k"><span>${esc(nextDate.label)}</spa
 ${prog}${tabs}`;
   const main = `${head}${body}`;
   return page(c.title, list ? `<div class="split"><div class="pane-list"><h1 style="font-size:26px">Cases</h1>${list}</div><div>${main}</div></div>` : main,
-    { shell, refresh: c.working ? 2 : 0 });
+    { shell, refresh: c.working ? 2 : checked ? `4;url=/cases/${c.id}` : 0 });
 }
 
 export function settingsPage(s, user, { shell, saved = false } = {}) {

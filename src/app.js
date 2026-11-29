@@ -15,6 +15,7 @@ import { createCases } from './cases.js';
 import { homePage, newCasePage, casePage, caseList, settingsPage } from './views.js';
 import { saveProof } from './proof.js';
 import { createDrafts } from './drafts.js';
+import { createMailSync } from './mailsync.js';
 
 const SESSION_COOKIE = '__Host-ft';
 const FORM_COOKIE = '__Host-ft-form';
@@ -30,6 +31,10 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
   const auth = createAuth({ db, now });
   const cases = createCases({ db, now });
   const drafts = createDrafts({ db, cases, writer, mailer, now, log });
+  // New mail is read when the email doorbell rings and on every 30 minute check.
+  const mailSync = createMailSync({ db, mailer, writer, cases, drafts, now, log });
+  jobs.on('email', () => mailSync.sync());
+  jobs.on('tick', () => mailSync.sync());
   const userName = (id) => db.prepare('SELECT name FROM users WHERE id = ?').pluck().get(id) ?? '';
 
   // Work for the writer runs in the background, holding the Sprite awake, so no page waits on it.
@@ -272,7 +277,7 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
 
   app.get('/cases/:id', (c) => {
     const kase = caseOr404(c);
-    return kase ? caseView(c, kase, { editing: c.req.query('edit') === '1' && !kase.working }) : notFound(c);
+    return kase ? caseView(c, kase, { editing: c.req.query('edit') === '1' && !kase.working, checked: c.req.query('checked') === '1' }) : notFound(c);
   });
 
   app.post('/cases/:id/details', async (c) => {
@@ -295,7 +300,8 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
     if (kase.details_confirmed && !drafts.pendingFor(kase.id) && !kase.working) {
-      writeDraft(c.get('session').userId, kase.id, drafts.forCase(kase.id).some((d) => d.status === 'sent') ? 'follow_up' : 'first');
+      const last = db.prepare('SELECT direction FROM messages WHERE case_id = ? ORDER BY at DESC LIMIT 1').pluck().get(kase.id);
+      writeDraft(c.get('session').userId, kase.id, last === 'in' ? 'reply' : drafts.forCase(kase.id).some((d) => d.status === 'sent') ? 'follow_up' : 'first');
     }
     return c.redirect(`/cases/${kase.id}`, 303);
   });
@@ -313,6 +319,14 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
   app.post('/drafts/:id/reject', draftAction((s, d) => drafts.reject(s.userId, d.id)));
   app.post('/drafts/:id/approve', draftAction((s, d) => lease('send-email', () => drafts.approve(s.userId, d.id), log)));
   app.post('/drafts/:id/retry', draftAction((s, d) => lease('send-email', () => drafts.retry(s.userId, d.id), log)));
+
+  // "Check for a reply now": starts the same mail check the doorbell starts.
+  app.post('/cases/:id/check', (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    jobs.ring('email');
+    return c.redirect(`/cases/${kase.id}?checked=1`, 303);
+  });
 
   app.post('/cases/:id/evidence', async (c) => {
     const kase = caseOr404(c);

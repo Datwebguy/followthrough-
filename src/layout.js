@@ -126,7 +126,7 @@ export function page(title, body, { refresh = 0, shell = null, solo = false } = 
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f4ef">
-${refresh ? `<meta http-equiv="refresh" content="${Number(refresh)}">` : ''}
+${refresh && /^\d+(;url=\/[\w/?=&-]*)?$/.test(String(refresh)) ? `<meta http-equiv="refresh" content="${refresh}">` : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>${esc(title)} · Followthrough</title><style>${css}</style>
 <script src="/assets/app.js" defer></script></head>

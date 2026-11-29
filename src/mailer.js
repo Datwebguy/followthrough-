@@ -28,5 +28,15 @@ export function createMailer({ gateway }) {
     });
   }
 
-  return { send, reply, inboxId };
+  // Reading the inbox: a page of recent messages, and one message in full.
+  async function list(limit = 50) {
+    const id = await inboxId();
+    return (await gateway.request('agentmail', 'GET', `/v0/inboxes/${encodeURIComponent(id)}/messages?limit=${limit}`))?.messages ?? [];
+  }
+  async function get(messageId) {
+    const id = await inboxId();
+    return gateway.request('agentmail', 'GET', `/v0/inboxes/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`);
+  }
+
+  return { send, reply, list, get, inboxId };
 }
