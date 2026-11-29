@@ -13,7 +13,8 @@ Every integration goes through a Sprites connector. No provider key is stored on
 - **Messages:** `inboxes.messages.send` for a new case, `inboxes.messages.reply` inside an existing thread, `inboxes.messages.get` to read replies.
 - **Threads:** `inboxes.threads.get` loads a case's conversation.
 - **Reply extraction:** every message carries `extracted_text`, the reply without quoted history. We give that to the writer, not the raw body.
-- **Attachments:** `messages.get_attachment`, plus `text_url` for text extracted from PDFs and documents.
+- **Attachments:** builders report that attachment downloads are **not supported** by the built-in AgentMail connector (Roost). Proof is uploaded in the app instead. If needed later, add AgentMail as a Custom API connector, as Gather did.
+- **Plan limits:** free plan about 3 inboxes (Doris) and a 100 emails a day send limit (Probate). We use one inbox per user.
 - **Labels:** we mark message state such as `ft-read` and `ft-case-<id>`.
 - **Idempotency:** we send an `Idempotency-Key` header on every send, so an approval can never send twice.
 - **Agent Armor:** scans incoming mail for prompt injection. Messages held for review are labeled `agent-armor-held`. Since we read by polling, we **must check this label ourselves** and never act on a held message.

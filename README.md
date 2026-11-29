@@ -49,4 +49,5 @@ Setup steps are in [docs/13_SETUP.md](docs/13_SETUP.md).
 | [docs/11_DEMO_AND_SUBMISSION.md](docs/11_DEMO_AND_SUBMISSION.md) | Demo script and submission steps |
 | [docs/12_AGENT_INSTRUCTIONS.md](docs/12_AGENT_INSTRUCTIONS.md) | Instructions for the AI agent building this |
 | [docs/13_SETUP.md](docs/13_SETUP.md) | Setting up Fly.io, the Sprite and connectors |
+| [docs/14_LESSONS_FROM_OTHER_ENTRIES.md](docs/14_LESSONS_FROM_OTHER_ENTRIES.md) | What other Hacksgiving builders learned |
 | [RESOURCES.md](RESOURCES.md) | Every link and document for this build |
