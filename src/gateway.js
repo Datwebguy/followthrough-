@@ -1,0 +1,41 @@
+// Every outside call goes through the Sprites gateway. No provider key exists here:
+// the gateway knows which Sprite is calling and attaches the stored credential.
+const ROOT = 'https://api.sprites.dev/v1/gateway';
+const CACHE_MS = 5 * 60_000;
+
+export function createGateway({ fetchImpl = fetch, now = Date.now } = {}) {
+  let cache = null;
+
+  async function connections() {
+    if (cache && now() - cache.at < CACHE_MS) return cache.list;
+    const res = await fetchImpl(`${ROOT}/list`);
+    if (!res.ok) throw new Error(`The connector list could not be read (${res.status})`);
+    const list = (await res.json()).connections ?? [];
+    cache = { at: now(), list };
+    return list;
+  }
+
+  async function baseUrl(provider) {
+    const found = (await connections()).find((c) => c.provider === provider);
+    if (!found) throw new Error(`${provider} is not connected`);
+    return found.gateway_base_url;
+  }
+
+  async function request(provider, method, path, { json, headers = {} } = {}) {
+    const res = await fetchImpl(`${await baseUrl(provider)}${path}`, {
+      method,
+      headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: json ? JSON.stringify(json) : undefined,
+    });
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+    if (!res.ok) {
+      cache = null;
+      throw Object.assign(new Error(`${provider} answered ${res.status}`), { status: res.status });
+    }
+    return body;
+  }
+
+  return { request, baseUrl, connections };
+}

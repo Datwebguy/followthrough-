@@ -1,0 +1,62 @@
+import { openDb } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { createJobs } from '../src/jobs.js';
+import { setSetting } from '../src/settings.js';
+
+// Test fixtures only. Nothing here exists in the product.
+export const OWNER = 'owner@example.test';
+export const STRANGER = 'stranger@example.test';
+
+export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test' } = {}) {
+  const clock = { t: Date.parse('2026-12-01T09:00:00Z') };
+  const now = () => clock.t;
+  const db = openDb(':memory:');
+  if (owner) setSetting(db, 'owner_email', owner);
+  if (publicUrl) setSetting(db, 'public_url', publicUrl);
+  const mails = [];
+  const mailer = { send: async (m) => { mails.push(m); } };
+  const leases = [];
+  const lease = async (purpose, fn) => { leases.push({ purpose, open: true }); const l = leases.at(-1); try { return await fn(); } finally { l.open = false; } };
+  const jobs = createJobs({ db, lease, now, log: () => {} });
+  const app = createApp({ db, jobs, mailer, lease, now, log: () => {} });
+  return { app, db, clock, mails, leases, jobs };
+}
+
+export const tick = () => new Promise((r) => setImmediate(r));
+
+const cookieValue = (res, name) => {
+  for (const line of res.headers.getSetCookie()) if (line.startsWith(`${name}=`)) return line.split(';')[0].slice(name.length + 1);
+  return null;
+};
+
+// Opens the sign-in page and returns what a browser would send back with the form.
+export async function openForm(app) {
+  const res = await app.request('/signin');
+  const formCookie = cookieValue(res, '__Host-ft-form');
+  return { csrf: formCookie, cookie: `__Host-ft-form=${formCookie}` };
+}
+
+export async function post(app, path, fields, cookie = '') {
+  return app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
+    body: new URLSearchParams(fields).toString(),
+  });
+}
+
+export async function requestCode(ctx, email = OWNER) {
+  const form = await openForm(ctx.app);
+  const res = await post(ctx.app, '/signin', { email, csrf: form.csrf }, form.cookie);
+  await tick(); await tick();
+  return { res, form, mail: ctx.mails.at(-1) };
+}
+
+export async function signIn(ctx) {
+  const { form, mail } = await requestCode(ctx);
+  const code = mail.text.match(/\b(\d{6})\b/)[1];
+  const res = await post(ctx.app, '/signin/code', { email: OWNER, code, csrf: form.csrf }, form.cookie);
+  const session = cookieValue(res, '__Host-ft');
+  return { res, session, cookie: `__Host-ft=${session}` };
+}
+
+export { cookieValue };

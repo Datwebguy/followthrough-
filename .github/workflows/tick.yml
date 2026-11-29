@@ -1,0 +1,34 @@
+# The Sprite can't wake itself on a timer, so this calls its doorbell every 30 minutes.
+# The call carries no data and the app ignores any body. It starts the mail check,
+# follow-ups and deadline checks. GitHub can skip scheduled runs, so cron-job.org
+# is set up as a second caller (see docs/13_SETUP.md).
+name: tick
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # A link, not a secret. Set the repository variable SPRITE_URL to override it.
+      SPRITE_URL: ${{ vars.SPRITE_URL || 'https://followthrough-b65ln.sprites.app' }}
+    steps:
+      - name: Ring the doorbell
+        run: |
+          curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 10 \
+            --max-time 60 -X POST "$SPRITE_URL/hooks/tick"
+          echo

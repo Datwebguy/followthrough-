@@ -1,6 +1,6 @@
 # App routes
 
-Every page and action requires sign-in, except the sign-in pages and the two doorbells.
+Every page and action requires sign-in, except the sign-in pages, `/demo`, `/healthz` and the two doorbells.
 
 ## Pages
 | Route | Page |
@@ -9,13 +9,16 @@ Every page and action requires sign-in, except the sign-in pages and the two doo
 | `GET /new` | New case: one sentence plus proof |
 | `GET /cases/:id` | Case: timeline, latest explanation, draft to approve, deadlines, proof |
 | `GET /settings` | Your email, Slack on or off, follow-up interval |
-| `GET /signin` | Enter your email to get a sign-in link |
-| `GET /signin/:token` | Opens the session |
+| `GET /signin` | Enter your email to get a code and a sign-in link |
+| `GET /signin/:token` | Opens the session from the emailed link |
+| `GET /demo` | Public. How it works, with nothing private on it |
+| `GET /healthz` | Public. Says the app is up |
 
 ## Actions
 | Route | What it does |
 |---|---|
-| `POST /signin` | Emails a sign-in link through AgentMail |
+| `POST /signin` | Emails a 6-digit code and a link through AgentMail, only to the owner's address. Every address sees the same answer |
+| `POST /signin/code` | Signs in with the emailed code |
 | `POST /signout` | Ends the session |
 | `POST /cases` | Creates a case from the sentence, uploads proof, prepares the first draft |
 | `POST /cases/:id/details` | Saves the user's corrections to details or deadlines |

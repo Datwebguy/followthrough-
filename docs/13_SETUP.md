@@ -36,9 +36,19 @@ curl -s https://api.sprites.dev/v1/gateway/list
 In the AgentMail console, add a webhook for the event `message.received` pointing to
 `https://<your sprite url>/hooks/email`.
 
-## 6. Daily wake
-The workflow `.github/workflows/tick.yml` calls `https://<your sprite url>/hooks/tick` once a day.
-Set the repository variable `SPRITE_URL`. It's a URL, not a secret.
+## 6. The 30 minute check
+The workflow `.github/workflows/tick.yml` calls `https://<your sprite url>/hooks/tick` every 30 minutes. The link is built in, and the repository variable `SPRITE_URL` overrides it. It is a URL, not a secret. GitHub only runs scheduled workflows from the default branch, so the workflow has to be on `main`.
+
+GitHub sometimes skips scheduled runs. As a second caller, add a job at https://cron-job.org (free): address `https://<your sprite url>/hooks/tick`, method POST, every 30 minutes. Repeat calls are harmless, because only one check runs at a time and nothing is sent twice.
+
+## 6b. Sign-in
+On the Sprite, save the one address that can sign in and the public link:
+```
+cd /home/sprite/followthrough
+node scripts/configure.js owner you@example.com
+node scripts/configure.js public_url https://<your sprite url>
+```
+Only after sign-in works, make the link public: `sprite config update --url-auth public`.
 
 ## 7. Run the app on the Sprite
 ```
