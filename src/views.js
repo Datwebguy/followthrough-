@@ -149,11 +149,11 @@ function waitingCard(s, c) {
 <form method="post" action="/cases/${c.id}/draft" style="display:flex">${csrfField(s)}<button class="ghost wide" type="submit">Follow up now</button></form></div></div>`;
 }
 
-export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [], tab = 'now', list = '', shell, checked = false }) {
+export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [], tab = 'now', list = '', shell, checked = false, closeErrors = [] }) {
   const stage = c.status === 'closed' ? 5 : sent.some((m) => m.direction === 'in') ? 3 : sent.length ? 2 : 1;
   const prog = `<div class="prog">${[1, 2, 3, 4, 5].map((i) => `<i class="${i < stage ? 'on' : i === stage ? 'now' : ''}"></i>`).join('')}</div>
 <div class="plab"><span>Told</span><span>Sent</span><span>Reply</span><span>Next</span><span>Outcome</span></div>`;
-  const t = errors.length || (editing && !draft) ? 'details' : tab;
+  const t = errors.length || (editing && !draft) ? 'details' : tab === 'close' && c.status === 'closed' ? 'now' : tab;
   const tabs = `<div class="tabs">${[['now', 'Now'], ['emails', 'Emails', sent.length], ['proof', 'Proof', evidence.length], ['details', 'Details']]
     .map(([k, l, n]) => `<a class="${k === t ? 'on' : ''}" href="/cases/${c.id}${k === 'now' ? '' : `?tab=${k}`}">${l}${n ? `<em>${n}</em>` : ''}</a>`).join('')}</div>`;
 
@@ -165,7 +165,10 @@ export function casePage(s, c, { deadlines, evidence, events, errors = [], editi
       ? `<div class="card"><p class="note">${esc(c.work_error)}</p><form method="post" action="/cases/${c.id}/${c.details_confirmed ? 'draft' : 'read'}">${csrfField(s)}<button class="wide" type="submit">${icon('refresh-cw')}Try again</button></form></div>` : '';
     const latest = sent[sent.length - 1];
     const reply = c.working ? '' : replyCard(s, c, latest, draft);
-    const action = c.working ? '' : (!c.details_confirmed ? detailsForm(s, c, deadlines, [], needName) : draftCard(s, c, draft, hasAnyDraft, editing) || (reply ? '' : waitingCard(s, c)));
+    const outcome = c.status === 'closed'
+      ? `<div class="card"><div class="lbl">Outcome</div><p class="said">${esc(c.outcome || 'Done')}</p>${c.amount_received ? `<div class="k"><span>You got back</span><b>${esc(money(c.amount_received, c.currency))}</b></div>` : ''}
+<form method="post" action="/cases/${c.id}/reopen" style="margin-top:10px">${csrfField(s)}<button class="ghost wide" type="submit">Reopen</button></form></div>` : '';
+    const action = c.status === 'closed' ? outcome : c.working ? '' : (!c.details_confirmed ? detailsForm(s, c, deadlines, [], needName) : draftCard(s, c, draft, hasAnyDraft, editing) || (reply ? '' : waitingCard(s, c)));
     const today = new Date().toISOString().slice(0, 10);
     const nextDate = deadlines.filter((d) => d.confirmed && d.due_at.slice(0, 10) >= today).sort((a, b) => a.due_at.localeCompare(b.due_at))[0];
     const recent = events.slice(0, 4).map((e) => `<p><span class="when">${esc(fmtDate(e.at, false))}</span><span>${esc(e.detail)}</span></p>`).join('');
@@ -173,6 +176,16 @@ export function casePage(s, c, { deadlines, evidence, events, errors = [], editi
     body = `${checking}${busy}${retry}${reply}${action}
 ${nextDate ? `<div class="card"><div class="k"><span>${esc(nextDate.label)}</span><b>${esc(fmtDate(nextDate.due_at))}</b></div></div>` : ''}
 <div class="acts" style="margin-top:14px">${recent}</div>`;
+  } else if (t === 'close') {
+    const pick = [['got', 'I got it'], ['part', 'I got part of it'], ['none', 'It ended without it']]
+      .map(([k, l], i) => `<label class="pick"><input type="radio" name="result" value="${k}"${i === 0 ? ' checked' : ''}><span>${l}</span></label>`).join('');
+    body = `<form class="card" method="post" action="/cases/${c.id}/close">${csrfField(s)}
+${closeErrors.map((e) => `<p class="note">${esc(e)}</p>`).join('')}
+<label>How did it end?</label><div class="picks">${pick}</div>
+<div class="pair"><div><label for="amount_received">Got back <span class="soft" style="font-weight:400">(optional)</span></label><input id="amount_received" name="amount_received" inputmode="decimal" value="${c.amount ?? ''}"></div>
+<div><label for="currency_received">Currency</label><input id="currency_received" name="currency_received" maxlength="3" placeholder="USD" value="${esc(c.currency ?? '')}"></div></div>
+<label for="note">Note <span class="soft" style="font-weight:400">(optional)</span></label><input id="note" name="note" maxlength="200">
+<button class="wide" type="submit">${icon('flag')}Close the case</button></form>`;
   } else if (t === 'emails') {
     body = sent.length
       ? `<div class="card">${sent.map((m) => `<details><summary>${m.direction === 'out' ? 'You' : esc(c.other_party || 'Them')} · <span class="mono">${esc(fmtDate(m.at))}</span><div class="soft small" style="font-weight:500">${esc(m.subject)}</div></summary><pre class="mail" style="margin-top:8px">${esc(m.text)}</pre></details>`).join('')}</div>`
@@ -189,7 +202,11 @@ ${nextDate ? `<div class="card"><div class="k"><span>${esc(nextDate.label)}</spa
     body = (errors.length || editing || !c.details_confirmed)
       ? detailsForm(s, c, deadlines, errors, needName)
       : `<div class="card">${facts}${dates}</div><div class="card"><div class="lbl">In your words</div><p style="margin:0">${esc(c.description)}</p></div>
-<a class="btn ghost wide" href="/cases/${c.id}?tab=details&edit=1">${icon('pencil')}Edit the details</a>`;
+<a class="btn ghost wide" href="/cases/${c.id}?tab=details&edit=1">${icon('pencil')}Edit the details</a>
+${c.status === 'closed' ? '' : `<a class="btn ghost wide" style="margin-top:8px" href="/cases/${c.id}?tab=close">${icon('flag')}Close the case</a>`}
+<details style="margin-top:18px"><summary class="small soft">Delete this case</summary>
+<form method="post" action="/cases/${c.id}/delete" style="margin-top:10px">${csrfField(s)}<input type="hidden" name="confirm" value="yes">
+<p class="soft small">This removes the case, its emails and proof from Followthrough for good.</p><button class="wide" style="background:#b42318" type="submit">${icon('trash-2')}Delete for good</button></form></details>`;
   }
 
   const head = `<a class="back" href="/">${icon('chevron-left')}Cases</a>

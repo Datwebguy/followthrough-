@@ -53,6 +53,7 @@ test('B cannot change, send, drop, read, check or add to anything of A\'s', asyn
     [`/cases/${id}/details`, { title: 'hacked', category: 'refunds', your_name: 'x' }], [`/cases/${id}/draft`, {}], [`/cases/${id}/read`, {}],
     [`/cases/${id}/check`, {}], [`/drafts/${pending.id}/approve`, {}], [`/drafts/${pending.id}/edit`, { subject: 'hacked', body: 'hacked body' }],
     [`/drafts/${pending.id}/reject`, {}], [`/drafts/${pending.id}/retry`, {}],
+    [`/cases/${id}/close`, { result: 'none' }], [`/cases/${id}/reopen`, {}], [`/cases/${id}/delete`, { confirm: 'yes' }],
   ];
   for (const [path, fields] of actions) {
     const res = await post(ctx.app, path, { csrf: B.csrf, ...fields }, B.cookie);

@@ -293,7 +293,7 @@ ${err}<div class="card">${ask}</div>
     needName: !userName(c.get('session').userId),
     draft: drafts.pendingFor(kase.id), hasAnyDraft: drafts.forCase(kase.id).length > 0,
     sent: db.prepare('SELECT * FROM messages WHERE case_id = ? ORDER BY at').all(kase.id),
-    tab: ['now', 'emails', 'proof', 'details'].includes(c.req.query('tab')) ? c.req.query('tab') : 'now',
+    tab: ['now', 'emails', 'proof', 'details', 'close'].includes(c.req.query('tab')) ? c.req.query('tab') : 'now',
     list: caseList(cases.list(c.get('session').userId), { tab: kase.status, selectedId: kase.id, draftFor }),
     shell: shellFor(c, 'cases'),
     ...extra,
@@ -358,6 +358,31 @@ ${err}<div class="card">${ask}</div>
   app.post('/drafts/:id/reject', draftAction((s, d) => drafts.reject(s.userId, d.id)));
   app.post('/drafts/:id/approve', draftAction((s, d) => lease('send-email', () => drafts.approve(s.userId, d.id), log)));
   app.post('/drafts/:id/retry', draftAction((s, d) => lease('send-email', () => drafts.retry(s.userId, d.id), log)));
+
+  app.post('/cases/:id/close', (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    const r = cases.close(c.get('session').userId, kase.id, c.get('form'));
+    if (r.errors) return caseView(c, kase, { tab: 'close', closeErrors: r.errors });
+    return c.redirect(`/cases/${kase.id}`, 303);
+  });
+
+  app.post('/cases/:id/reopen', (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    cases.reopen(c.get('session').userId, kase.id);
+    return c.redirect(`/cases/${kase.id}`, 303);
+  });
+
+  app.post('/cases/:id/delete', async (c) => {
+    const kase = caseOr404(c);
+    if (!kase) return notFound(c);
+    if (String(c.get('form').confirm ?? '') !== 'yes') return c.redirect(`/cases/${kase.id}?tab=details`, 303);
+    const files = cases.remove(c.get('session').userId, kase.id) ?? [];
+    const { rm } = await import('node:fs/promises');
+    for (const f of files) if (f.startsWith(uploadsDir)) await rm(f, { force: true }).catch(() => {});
+    return c.redirect('/?deleted=1', 303);
+  });
 
   // "Check for a reply now": starts the same mail check the doorbell starts.
   app.post('/cases/:id/check', (c) => {

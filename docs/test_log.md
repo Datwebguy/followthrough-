@@ -230,3 +230,8 @@ Owner decision: Followthrough is a product anyone can sign up to, not a single-o
 - Automated: 92 tests passing (`test/try.test.js`, and the front page shows no private details).
 - Bug found live and fixed: the example buttons did nothing while the text box was empty (the browser's "required" check). Fixed with `formnovalidate`; checkpoint v30.
 - Live run on the public URL (phone size), using the approved example "I cancelled my subscription three months ago, but they are still charging me.": the email was ready in 7.6 s and a pasted reply was explained in 3.0 s. Screens: `docs/proof/design/live_front_and_try.png`.
+
+## Close, reopen and delete (2026-11-29)
+- Automated (96 passing, `test/close.test.js`): closing records the outcome and what came back, drops pending emails, and shows under Done with "What you've got back"; the outcome is checked in code (result, amount, currency); a closed case can be reopened; deleting needs the confirmation and removes the case, its drafts, proof, events, dates and messages, and the proof files on disk.
+- Isolation suite extended: another account's close, reopen and delete are refused (404) and change nothing.
+- Try it now rebuilt as a labelled form (who, their email, what they owe, amount, what happened); live run: `docs/proof/design/try_form.png`. Fixed sideways scrolling on phones (hidden choice inputs were positioned against the page); every public page checked at 390 px wide: no overflow.

@@ -120,5 +120,44 @@ export function createCases({ db, now = Date.now }) {
   const gotBack = (userId) => db.prepare(`SELECT currency, SUM(amount_received) AS total FROM cases
     WHERE user_id = ? AND status = 'closed' AND amount_received > 0 GROUP BY currency`).all(userId);
 
-  return { create, start, applyReading, setWorking, get, list, deadlines, evidence, evidenceItem, events, addEvidence, saveDetails, gotBack, event };
+  // Records the outcome. Code checks the amount; pending emails are dropped so nothing goes out after.
+  function close(userId, id, form) {
+    const c = get(userId, id);
+    if (!c) return { errors: ['That case could not be found.'] };
+    const result = { got: 'You got what you were owed.', part: 'You got part of it.', none: 'It ended without it.' }[form.result];
+    if (!result) return { errors: ['Choose how it ended.'] };
+    const note = String(form.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const text = String(form.amount_received ?? '').replace(/,/g, '').trim();
+    const received = text === '' ? null : Number(text);
+    if (received !== null && !(Number.isFinite(received) && received >= 0)) return { errors: ['The amount should be a number, like 49.99.'] };
+    const cur = String(form.currency_received ?? '').trim().toUpperCase();
+    if (received !== null && !/^[A-Z]{3}$/.test(cur)) return { errors: ['Add the currency, three letters like USD.'] };
+    const t = iso(now());
+    db.transaction(() => {
+      db.prepare(`UPDATE cases SET status = 'closed', outcome = ?, amount_received = ?, currency = COALESCE(?, currency), closed_at = ?, updated_at = ?, working = NULL WHERE id = ?`)
+        .run(note ? `${result} ${note}` : result, received, received === null ? null : cur, t, t, id);
+      db.prepare("UPDATE drafts SET status = 'rejected', decided_at = ? WHERE case_id = ? AND status = 'pending'").run(t, id);
+      event(id, 'closed', note ? `${result} ${note}` : result);
+    })();
+    return { ok: true };
+  }
+
+  function reopen(userId, id) {
+    const c = get(userId, id);
+    if (!c || c.status !== 'closed') return false;
+    db.prepare("UPDATE cases SET status = 'needs_you', closed_at = NULL, updated_at = ? WHERE id = ?").run(iso(now()), id);
+    event(id, 'reopened', 'You reopened the case.');
+    return true;
+  }
+
+  // Removes the case and everything under it. Returns the proof files to delete from disk.
+  function remove(userId, id) {
+    const c = get(userId, id);
+    if (!c) return null;
+    const files = evidence(id).map((e) => e.local_path).filter(Boolean);
+    db.prepare('DELETE FROM cases WHERE id = ? AND user_id = ?').run(id, userId);
+    return files;
+  }
+
+  return { create, close, reopen, remove, start, applyReading, setWorking, get, list, deadlines, evidence, evidenceItem, events, addEvidence, saveDetails, gotBack, event };
 }
