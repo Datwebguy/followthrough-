@@ -19,36 +19,46 @@ const csrfField = (s) => `<input type="hidden" name="csrf" value="${esc(s.csrf)}
 
 function caseRow(c) {
   const owed = [c.what_is_owed, money(c.amount, c.currency)].filter(Boolean).join(' · ');
-  return `<a class="row" href="/cases/${c.id}"><strong>${esc(c.title)}</strong>
-    <span class="soft">${esc(c.other_party || 'Who owes it not set')}${owed ? ` · ${esc(owed)}` : ''}</span></a>`;
+  const sub = c.working ? (c.working === 'reading' ? 'Reading what you wrote…' : 'Writing the email…')
+    : [c.other_party, owed].filter(Boolean).join(' · ');
+  return `<a class="row" href="/cases/${c.id}"><span class="main"><strong>${esc(c.title)}</strong>
+    <span class="sub">${esc(sub || 'Details to check')}</span></span><span class="go" aria-hidden="true">›</span></a>`;
 }
 
 export function homePage(s, cases, gotBack) {
   const groups = ['needs_you', 'waiting', 'closed'].map((st) => {
     const items = cases.filter((c) => c.status === st);
-    return `<div class="card"><h2>${STATUS[st]}</h2>${items.length ? items.map(caseRow).join('') : '<p class="soft">Nothing here.</p>'}</div>`;
+    if (!items.length && st === 'closed') return '';
+    return `<div class="card"><h2>${STATUS[st]}<span class="count">${items.length}</span></h2>${items.length ? items.map(caseRow).join('') : `<p class="soft small">${st === 'needs_you' ? 'Nothing needs you right now.' : 'Nothing waiting on anyone.'}</p>`}</div>`;
   }).join('');
   const back = gotBack.length
-    ? gotBack.map((g) => esc(money(g.total, g.currency))).join(', ')
-    : 'Nothing recorded yet.';
-  const body = `<h1>Your cases</h1>
-<p><a class="btn" href="/new">Start a new case</a></p>
-${cases.length ? '' : `<div class="card"><p>Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p></div>`}
+    ? `<p class="total">${gotBack.map((g) => esc(money(g.total, g.currency))).join(' + ')}</p>`
+    : '<p class="soft small">Nothing recorded yet. When a case ends with money back, it shows here.</p>';
+  const body = cases.length
+    ? `<h1>Your cases</h1>
+<p><a class="btn wide" href="/new">Start a new case</a></p>
 ${groups}
-<div class="card"><h2>What you've got back</h2><p>${back}</p></div>`;
+<div class="card"><h2>What you've got back</h2>${back}</div>`
+    : `<h1>Your cases</h1>
+<div class="card empty"><h2>Nothing here yet</h2>
+<p>Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>
+<a class="btn wide" href="/new">Start a new case</a></div>
+<div class="card"><h2>What you've got back</h2>${back}</div>`;
   return page('Home', body, { nav: navFor(s) });
 }
 
 export function newCasePage(s, { sentence = '', error = '' } = {}) {
-  return page('New case', `<h1>What are you waiting on?</h1>
+  return page('New case', `<a class="back" href="/">‹ Your cases</a>
+<h1>What are you waiting on?</h1>
+<p class="lead">Money, a refund, a reply, a decision or something promised. Say it in your own words.</p>
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
-<form class="card" method="post" action="/cases" enctype="multipart/form-data">${csrfField(s)}
-<label for="sentence">Describe it in a sentence or two</label>
-<textarea id="sentence" name="sentence" rows="4" required maxlength="2000" placeholder="For example: I cancelled my subscription three months ago, but they are still charging me.">${esc(sentence)}</textarea>
-<label for="proof">Attach your proof (optional)</label>
-<p class="soft">Receipts, screenshots, cancellation emails. Up to 5 files, 10 MB each.</p>
+<form class="card" method="post" action="/cases" enctype="multipart/form-data" data-wait="Saving.">${csrfField(s)}
+<label for="sentence">What happened</label>
+<textarea id="sentence" name="sentence" rows="5" required maxlength="2000" placeholder="For example: I cancelled my subscription three months ago, but they are still charging me.">${esc(sentence)}</textarea>
+<label for="proof">Your proof <span class="soft">(optional)</span></label>
+<p class="hint">Receipts, screenshots, cancellation emails. Up to 5 files, 10 MB each.</p>
 <input id="proof" name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx">
-<button type="submit">Continue</button>
+<button class="wide" type="submit">Continue</button>
 </form>`, { nav: navFor(s) });
 }
 
@@ -59,9 +69,9 @@ function detailsForm(s, c, deadlines, errors = [], needName = false) {
       <input name="deadline_date_${i}" type="date" value="${esc(d.date)}" aria-label="Date"></div>`).join('');
   return `<form class="card" method="post" action="/cases/${c.id}/details">${csrfField(s)}
 <h2>${c.details_confirmed ? 'Edit the details' : 'Check the details'}</h2>
-${c.details_confirmed ? '' : '<p class="soft">Followthrough read these from what you wrote. Correct anything that is wrong.</p>'}
+${c.details_confirmed ? '' : '<p class="hint">Followthrough read these from what you wrote. Correct anything that is wrong.</p>'}
 ${errors.map((e) => `<p class="note">${esc(e)}</p>`).join('')}
-${needName ? '<label for="your_name">Your name</label><p class="soft">Used to sign the emails Followthrough writes for you.</p><input id="your_name" name="your_name" required maxlength="80" autocomplete="name">' : ''}
+${needName ? '<label for="your_name">Your name</label><p class="hint">Used to sign the emails Followthrough writes for you.</p><input id="your_name" name="your_name" required maxlength="80" autocomplete="name">' : ''}
 <label for="title">Title</label><input id="title" name="title" required maxlength="80" value="${esc(c.title)}">
 <label for="other_party">Who owes it</label><input id="other_party" name="other_party" maxlength="120" value="${esc(c.other_party)}">
 <label for="other_party_email">Their email address</label><input id="other_party_email" name="other_party_email" type="email" value="${esc(c.other_party_email)}">
@@ -70,9 +80,9 @@ ${needName ? '<label for="your_name">Your name</label><p class="soft">Used to si
 <div class="pair"><div><label for="amount">Amount</label><input id="amount" name="amount" inputmode="decimal" value="${c.amount ?? ''}"></div>
 <div><label for="currency">Currency</label><input id="currency" name="currency" maxlength="3" placeholder="e.g. USD" value="${esc(c.currency ?? '')}"></div></div>
 <h2>Important dates</h2>
-<p class="soft">Add the dates that matter, such as when you paid, cancelled or were promised something, and any deadline you know of.</p>
+<p class="hint">Add the dates that matter, such as when you paid, cancelled or were promised something, and any deadline you know of.</p>
 ${rows}
-<button type="submit">${c.details_confirmed ? 'Save' : 'These are right'}</button>
+<button class="wide" type="submit">${c.details_confirmed ? 'Save' : 'These are right'}</button>
 </form>`;
 }
 
@@ -80,43 +90,46 @@ function draftCard(s, c, d, hasAnyDraft) {
   if (!d) {
     if (!c.details_confirmed || c.status === 'closed') return '';
     return hasAnyDraft ? '' : `<div class="card"><h2>Email</h2><p class="soft">The first email isn't ready yet.</p>
-<form method="post" action="/cases/${c.id}/draft">${csrfField(s)}<button type="submit">Write the email</button></form></div>`;
+<form method="post" action="/cases/${c.id}/draft">${csrfField(s)}<button class="wide" type="submit">Write the email</button></form></div>`;
   }
   const canSend = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.other_party_email || '');
   const kind = { first: 'First email', follow_up: 'Follow-up', reply: 'Your reply' }[d.kind];
   if (d.status === 'approved') {
     return `<div class="card"><h2>${kind}: sending</h2>${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
-<p><span class="soft">To:</span> ${esc(d.to_addr)}</p><p><strong>${esc(d.subject)}</strong></p><pre class="mail">${esc(d.body)}</pre>
-<form method="post" action="/drafts/${d.id}/retry">${csrfField(s)}<button type="submit">Try sending again</button></form></div>`;
+<div class="mail"><div class="head">To <b>${esc(d.to_addr)}</b><br>${esc(d.subject)}</div><pre>${esc(d.body)}</pre></div>
+<form method="post" action="/drafts/${d.id}/retry">${csrfField(s)}<button class="wide" type="submit">Try sending again</button></form></div>`;
   }
   return `<div class="card"><h2>${kind}: check it, then approve</h2>
 ${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
-${d.reason ? `<p class="soft">${esc(d.reason)}</p>` : ''}
-<p><span class="soft">From:</span> Followthrough's address &nbsp; <span class="soft">To:</span> ${canSend ? esc(c.other_party_email) : '<em>no address yet</em>'}</p>
+${d.reason ? `<p class="soft small">${esc(d.reason)}</p>` : ''}
 <form method="post" action="/drafts/${d.id}/edit">${csrfField(s)}
-<label for="subject">Subject</label><input id="subject" name="subject" maxlength="150" value="${esc(d.subject)}">
-<label for="body">Email</label><textarea id="body" name="body" rows="14">${esc(d.body)}</textarea>
-<button class="quiet" type="submit">Save changes</button></form>
+<div class="mail"><div class="head">From <b>Followthrough</b> &nbsp;·&nbsp; To <b>${canSend ? esc(c.other_party_email) : 'no address yet'}</b></div>
+<div style="padding:12px 14px 0"><label for="subject">Subject</label><input id="subject" name="subject" maxlength="150" value="${esc(d.subject)}">
+<label for="body">Email</label><textarea id="body" name="body" rows="14">${esc(d.body)}</textarea></div></div>
+<button class="quiet" type="submit">Save my changes</button></form>
+<div class="actions">
 ${canSend
-    ? `<form method="post" action="/drafts/${d.id}/approve" data-wait="Sending.">${csrfField(s)}<button type="submit">Approve and send</button></form>`
+    ? `<form method="post" action="/drafts/${d.id}/approve" data-wait="Sending.">${csrfField(s)}<button class="wide" type="submit">Approve and send</button></form>`
     : `<p class="note">Add their email address in the details to send this. <a href="/cases/${c.id}?edit=1">Add it</a></p>`}
-<form method="post" action="/drafts/${d.id}/reject">${csrfField(s)}<button class="quiet" type="submit">Drop this email</button></form></div>`;
+<form method="post" action="/drafts/${d.id}/reject">${csrfField(s)}<button class="link" type="submit">Drop this email</button></form>
+</div>
+<p class="soft small">Nothing is sent until you approve. It goes from Followthrough's own address, once.</p></div>`;
 }
 
 export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [] }) {
   const facts = [
     ['Who owes it', c.other_party], ['Their email', c.other_party_email], ['Category', CATEGORY_LABEL[c.category]],
     ['What they owe you', c.what_is_owed], ['Amount', money(c.amount, c.currency)],
-  ].filter(([, v]) => v).map(([k, v]) => `<p><span class="soft">${k}:</span> ${esc(v)}</p>`).join('');
+  ].filter(([, v]) => v).map(([k, v]) => `<p><span class="soft">${k}</span><span>${esc(v)}</span></p>`).join('');
   const reading = c.working === 'reading';
   const showForm = !reading && (!c.details_confirmed || editing || errors.length);
   const busy = reading
-    ? '<div class="card busy"><h2>Reading what you wrote</h2><p class="soft">This usually takes a few seconds. This page updates by itself.</p></div>'
+    ? '<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><h2>Reading what you wrote</h2><p class="soft small">This usually takes a few seconds. This page updates by itself.</p></div></div>'
     : c.working === 'writing'
-      ? '<div class="card busy"><h2>Writing the email</h2><p class="soft">This usually takes a few seconds. This page updates by itself.</p></div>'
+      ? '<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><h2>Writing the email</h2><p class="soft small">This usually takes a few seconds. This page updates by itself.</p></div></div>'
       : '';
   const retry = !c.working && c.work_error
-    ? `<div class="card"><p class="note">${esc(c.work_error)}</p><form method="post" action="/cases/${c.id}/${c.details_confirmed ? 'draft' : 'read'}">${csrfField(s)}<button type="submit">Try again</button></form></div>`
+    ? `<div class="card"><p class="note">${esc(c.work_error)}</p><form method="post" action="/cases/${c.id}/${c.details_confirmed ? 'draft' : 'read'}">${csrfField(s)}<button class="wide" type="submit">Try again</button></form></div>`
     : '';
   const dates = deadlines.length
     ? deadlines.map((d) => `<p>${esc(fmtDate(d.due_at))}: ${esc(d.label)}${d.confirmed ? '' : ' <span class="soft">(not confirmed yet)</span>'}</p>`).join('')
@@ -124,19 +137,19 @@ export function casePage(s, c, { deadlines, evidence, events, errors = [], editi
   const proof = evidence.length
     ? evidence.map((e) => `<p><a href="/cases/${c.id}/proof/${e.id}">${esc(e.name)}</a></p>`).join('')
     : '<p class="soft">No proof attached yet.</p>';
-  const timeline = events.map((e) => `<p><span class="soft">${esc(fmtDate(e.at))}</span> ${esc(e.detail)}</p>`).join('');
-  return page(c.title, `<p><a href="/">← Your cases</a></p>
+  const timeline = events.map((e) => `<p><span class="when">${esc(fmtDate(e.at))}</span><span>${esc(e.detail)}</span></p>`).join('');
+  return page(c.title, `<a class="back" href="/">‹ Your cases</a>
 <h1>${esc(c.title)}</h1>
-<p class="tag">${STATUS[c.status]}</p>
+<span class="tag ${c.status}">${STATUS[c.status]}</span>
 <div class="card"><h2>In your words</h2><p>${esc(c.description)}</p></div>
 ${busy}${retry}
 ${c.working ? '' : draftCard(s, c, draft, hasAnyDraft)}
-${showForm ? detailsForm(s, c, deadlines, errors, needName) : `<div class="card"><h2>Details</h2>${facts}<p><a href="/cases/${c.id}?edit=1">Edit the details</a></p></div>
+${showForm ? detailsForm(s, c, deadlines, errors, needName) : `<div class="card"><h2>Details</h2><div class="facts">${facts}</div><p style="margin-top:10px"><a href="/cases/${c.id}?edit=1">Edit the details</a></p></div>
 <div class="card"><h2>Important dates</h2>${dates}</div>`}
 <div class="card"><h2>Proof</h2>${proof}
 <form method="post" action="/cases/${c.id}/evidence" enctype="multipart/form-data">${csrfField(s)}
 <label for="more">Add proof</label><input id="more" name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx">
-<button type="submit">Add</button></form></div>
+<button class="quiet" type="submit">Add</button></form></div>
 ${sent.length ? `<div class="card"><h2>Emails</h2>${sent.map((m) => `<details><summary>${m.direction === 'out' ? 'You' : esc(c.other_party || 'Them')}, ${esc(fmtDate(m.at))}: ${esc(m.subject)}</summary><pre class="mail">${esc(m.text)}</pre></details>`).join('')}</div>` : ''}
-<div class="card"><h2>What has happened</h2>${timeline}</div>`, { nav: navFor(s), refresh: c.working ? 2 : 0 });
+<div class="card"><h2>What has happened</h2><div class="timeline">${timeline}</div></div>`, { nav: navFor(s), refresh: c.working ? 2 : 0 });
 }

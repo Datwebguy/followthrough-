@@ -97,16 +97,16 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     const ask = `<form method="post" action="/signin">${hidden}
       <label for="email">Your email</label>
       <input id="email" name="email" type="email" autocomplete="email" required value="${esc(email)}">
-      <button type="submit">Send me a code</button></form>`;
+      <button class="wide" type="submit">Send me a code</button></form>`;
     const enter = `<form method="post" action="/signin/code">${hidden}
       <input type="hidden" name="email" value="${esc(email)}">
       <label for="code">6-digit code</label>
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
-      <button type="submit">Sign in</button></form>`;
+      <button class="wide" type="submit">Sign in</button></form>`;
     const body = stage === 'sent'
       ? `<h1>Check your email</h1><div class="card"><p>If that address can sign in, a 6-digit code and a sign-in link are on their way. Each works once and lasts ${LINK_MINUTES} minutes.</p>${enter}</div>
          <p class="soft">Didn't get it? <a href="/signin">Ask for a new one</a>.</p>`
-      : `<h1>Sign in</h1>${err}<div class="card"><p>We'll email you a code and a link.</p>${ask}</div>`;
+      : `<h1>Sign in</h1><p class="lead">Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>${err}<div class="card"><p class="soft small">We'll email you a code and a link. No password needed.</p>${ask}</div><p class="soft small"><a href="/demo">See how it works</a></p>`;
     const withError = stage === 'code-error'
       ? `<h1>Check your email</h1>${err}<div class="card">${enter}</div><p class="soft"><a href="/signin">Ask for a new code</a>.</p>`
       : body;
