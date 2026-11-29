@@ -3,7 +3,8 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { page, esc, logo } from './layout.js';
+import { page, esc } from './layout.js';
+import { favicon } from './brand.js';
 import { icon } from './icons.js';
 import { FONTS } from './fonts.js';
 import { createAuth, LINK_MINUTES } from './auth.js';
@@ -11,7 +12,7 @@ import { hit } from './ratelimit.js';
 import { getSetting } from './settings.js';
 import { randomToken, safeEqual, sha256 } from './util.js';
 import { createCases } from './cases.js';
-import { homePage, newCasePage, casePage } from './views.js';
+import { homePage, newCasePage, casePage, caseList, settingsPage } from './views.js';
 import { saveProof } from './proof.js';
 import { createDrafts } from './drafts.js';
 
@@ -22,7 +23,7 @@ const appJs = readFileSync(join(here, 'assets', 'app.js'), 'utf8');
 const cookieBase = { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' };
 
 // Pages anyone may open. Everything else needs a signed-in session.
-const OPEN_GET = (p) => p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js' || p.startsWith('/assets/fonts/');
+const OPEN_GET = (p) => p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js' || p.startsWith('/assets/fonts/') || p === '/favicon.svg';
 const OPEN_POST = (p) => p === '/signin' || p === '/signin/code' || p === '/hooks/email' || p === '/hooks/tick';
 
 export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = Date.now, log = console.log }) {
@@ -97,22 +98,22 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     const hidden = `<input type="hidden" name="csrf" value="${esc(formToken)}">`;
     const err = error ? `<p class="note">${esc(error)}</p>` : '';
     const ask = `<form method="post" action="/signin">${hidden}
-      <label for="email">Your email</label>
-      <input id="email" name="email" type="email" autocomplete="email" required value="${esc(email)}">
-      <button class="wide" type="submit">Send me a code</button></form>`;
+      <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" aria-label="Your email" value="${esc(email)}">
+      <button class="wide" type="submit">Email me a code</button></form>`;
     const enter = `<form method="post" action="/signin/code">${hidden}
       <input type="hidden" name="email" value="${esc(email)}">
-      <label for="code">6-digit code</label>
-      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="6-digit code" aria-label="6-digit code" style="font:600 22px var(--mono);letter-spacing:.3em;text-align:center">
       <button class="wide" type="submit">Sign in</button></form>`;
+    const steps = `<div class="steps"><div class="step"><b>01</b>Tell Followthrough what you're waiting on.</div><div class="step"><b>02</b>You approve the email.</div><div class="step"><b>03</b>You get an outcome.</div></div>`;
     const body = stage === 'sent'
-      ? `<h1>Check your email</h1><div class="card"><h2>${icon('mail')}Code sent</h2><p>If that address can sign in, a 6-digit code and a sign-in link are on their way. Each works once and lasts ${LINK_MINUTES} minutes.</p>${enter}</div>
-         <p class="soft">Didn't get it? <a href="/signin">Ask for a new one</a>.</p>`
-      : `<section class="hero">${logo(48)}<h1>Followthrough</h1><p>Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p></section>
-${err}<div class="card"><h2>${icon('lock')}Sign in</h2><p class="soft small">We'll email you a code and a link. No password needed.</p>${ask}</div>
-<p class="soft small" style="text-align:center"><a href="/demo">See how it works</a></p>`;
+      ? `<h1 style="margin-top:22px">Check your email</h1><div class="card"><p class="soft">If that address can sign in, a 6-digit code and a link are on their way. Each works once, for ${LINK_MINUTES} minutes.</p>${enter}</div>
+<p class="soft small"><a href="/signin">Send a new code</a></p>`
+      : `<p class="hero-t">Tell Followthrough what you're owed or still waiting on.</p>
+<p class="lead">Attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>
+${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
+<p class="soft small" style="text-align:center"><a href="/demo">How it works</a></p>`;
     const withError = stage === 'code-error'
-      ? `<h1>Check your email</h1>${err}<div class="card">${enter}</div><p class="soft"><a href="/signin">Ask for a new code</a>.</p>`
+      ? `<h1 style="margin-top:22px">Check your email</h1>${err}<div class="card">${enter}</div><p class="soft small"><a href="/signin">Send a new code</a></p>`
       : body;
     return c.html(page('Sign in', withError));
   }
@@ -174,12 +175,37 @@ ${err}<div class="card"><h2>${icon('lock')}Sign in</h2><p class="soft small">We'
   // --- pages -----------------------------------------------------------------------------
   const oneLiner = "Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.";
 
+  // The signed-in frame: who is signed in and how many cases need them.
+  const shellFor = (c, active) => {
+    const s = c.get('session');
+    const name = userName(s.userId);
+    const initials = (name ? name.split(/\s+/).map((w) => w[0]).join('') : s.email[0]).slice(0, 2).toUpperCase();
+    const needs = db.prepare("SELECT COUNT(*) FROM cases WHERE user_id = ? AND status = 'needs_you'").pluck().get(s.userId);
+    return { initials, needs, active, email: s.email, csrf: s.csrf };
+  };
+  const TAB_OK = new Set(['needs_you', 'waiting', 'closed']);
+  const draftFor = (caseId) => drafts.pendingFor(caseId);
+
   app.get('/', (c) => {
     const s = c.get('session');
-    return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId), userName(s.userId)));
+    const tab = TAB_OK.has(c.req.query('tab')) ? c.req.query('tab') : 'needs_you';
+    return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId), { tab, shell: shellFor(c, 'cases'), draftFor }));
   });
 
-  app.get('/new', (c) => c.html(newCasePage(c.get('session'))));
+  app.get('/new', (c) => c.html(newCasePage(c.get('session'), { shell: shellFor(c, 'new') })));
+
+  app.get('/settings', (c) => {
+    const s = c.get('session');
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(s.userId);
+    return c.html(settingsPage(s, user, { shell: shellFor(c, 'you'), saved: c.req.query('saved') === '1' }));
+  });
+
+  app.post('/settings', (c) => {
+    const s = c.get('session');
+    const name = String(c.get('form').name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, s.userId);
+    return c.redirect('/settings?saved=1', 303);
+  });
 
   const filesFrom = (form) => [form.proof].flat().filter((f) => f && typeof f === 'object' && typeof f.arrayBuffer === 'function' && f.size > 0);
 
@@ -198,7 +224,7 @@ ${err}<div class="card"><h2>${icon('lock')}Sign in</h2><p class="soft small">We'
     const s = c.get('session');
     const form = c.get('form');
     const sentence = String(form.sentence ?? '').trim().slice(0, 2000);
-    if (sentence.length < 10) return c.html(newCasePage(s, { sentence, error: 'Tell Followthrough a little more about what you are waiting on.' }));
+    if (sentence.length < 10) return c.html(newCasePage(s, { sentence, error: 'Tell Followthrough a little more about what you are waiting on.', shell: shellFor(c, 'new') }));
     const id = cases.start(s.userId, sentence);
     const problems = await storeProof(id, filesFrom(form));
     for (const p of problems) cases.event(id, 'proof_problem', `Not added: ${p}`);
@@ -217,12 +243,15 @@ ${err}<div class="card"><h2>${icon('lock')}Sign in</h2><p class="soft small">We'
     const id = Number(c.req.param('id'));
     return Number.isInteger(id) ? cases.get(c.get('session').userId, id) : null;
   };
-  const notFound = (c) => c.html(page('Not found', '<h1>That case could not be found</h1><p><a href="/">Back to your cases</a></p>'), 404);
+  const notFound = (c) => c.html(page('Not found', '<h1>That case could not be found</h1><p><a href="/">Back to your cases</a></p>', { shell: c.get('session') ? shellFor(c, 'cases') : null, solo: true }), 404);
   const caseView = (c, kase, extra = {}) => c.html(casePage(c.get('session'), kase, {
     deadlines: cases.deadlines(kase.id), evidence: cases.evidence(kase.id), events: cases.events(kase.id),
     needName: !userName(c.get('session').userId),
     draft: drafts.pendingFor(kase.id), hasAnyDraft: drafts.forCase(kase.id).length > 0,
     sent: db.prepare('SELECT * FROM messages WHERE case_id = ? ORDER BY at').all(kase.id),
+    tab: ['now', 'emails', 'proof', 'details'].includes(c.req.query('tab')) ? c.req.query('tab') : 'now',
+    list: caseList(cases.list(c.get('session').userId), { tab: kase.status, selectedId: kase.id, draftFor }),
+    shell: shellFor(c, 'cases'),
     ...extra,
   }), extra.errors?.length ? 422 : 200);
 
@@ -307,23 +336,14 @@ ${err}<div class="card"><h2>${icon('lock')}Sign in</h2><p class="soft small">We'
   });
 
   // Public, and holds nothing private: only how it works.
-  app.get('/demo', (c) => c.html(page('How it works', `<section class="hero">${logo(48)}<h1>How Followthrough works</h1><p>${esc(oneLiner)}</p></section>
-<div class="card"><h2>${icon('inbox')}What it's for</h2>
-<p>Followthrough is for situations where someone owes you something or hasn't delivered what they promised. It might be money, a refund, a payment, a response, a decision, a service or an action.</p></div>
-<div class="card"><h2>${icon('arrow-right')}How it goes</h2><ol>
-<li>Tell Followthrough what you're waiting on.</li>
-<li>Attach your proof.</li>
-<li>Followthrough prepares an email.</li>
-<li>You approve the email. Followthrough sends it from its own email address.</li>
-<li>Followthrough reads the response, explains what they said and recommends the next step.</li>
-<li>If there's no response, it prepares another email for your approval. It also tracks relevant deadlines.</li>
-<li>You get an outcome.</li></ol></div>
-<div class="card"><ul class="ticks small">
-<li>${icon('shield-check')}<span>Nothing is sent without your approval.</span></li>
-<li>${icon('mail')}<span>Emails go from Followthrough's own address.</span></li>
-<li>${icon('calendar')}<span>Replies, follow-ups and deadlines are tracked for you.</span></li></ul></div>
-<a class="btn wide" href="/signin">Sign in${icon('arrow-right')}</a>`)));
+  app.get('/demo', (c) => c.html(page('How it works', `<p class="hero-t">How Followthrough works</p>
+<p class="lead">${esc(oneLiner)}</p>
+<div class="steps">${["Tell Followthrough what you're waiting on.", 'Attach your proof.', 'Followthrough prepares an email.', 'You approve the email. Followthrough sends it from its own email address.',
+    'Followthrough reads the response, explains what they said and recommends the next step.', "If there's no response, it prepares another email for your approval. It also tracks relevant deadlines.", 'You get an outcome.']
+    .map((t, i) => `<div class="step"><b>0${i + 1}</b>${esc(t)}</div>`).join('')}</div>
+<a class="btn wide" href="/signin">Sign in</a>`)));
 
+  app.get('/favicon.svg', (c) => c.body(favicon, 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }));
   app.get('/healthz', (c) => c.json({ ok: true }));
   app.get('/assets/fonts/:name', (c) => {
     const font = FONTS[c.req.param('name')];

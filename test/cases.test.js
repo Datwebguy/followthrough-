@@ -149,6 +149,31 @@ test('the home page groups cases and shows what came back', async () => {
   const { id } = await newCase(ctx, auth);
   ctx.db.prepare("UPDATE cases SET status = 'closed', amount_received = 90, currency = 'GBP' WHERE id = ?").run(id);
   const html = await (await ctx.app.request('/', { headers: { cookie: auth.cookie } })).text();
-  for (const h of ['Needs you', 'Waiting', 'Closed', 'What you(&#39;|\')ve got back']) assert.match(html, new RegExp(h));
-  assert.match(html, /£90\.00/);
+  for (const h of ['Needs you', 'Waiting', 'Resolved', 'Done']) assert.match(html, new RegExp(h));
+  const done = await (await ctx.app.request('/?tab=closed', { headers: { cookie: auth.cookie } })).text();
+  assert.match(done, /What you(&#39;|')ve got back/);
+  assert.match(done, /£90\.00/);
+  assert.match(done, /Gym refund/);
+});
+
+test('the You page saves the name used to sign emails', async () => {
+  const ctx = makeApp();
+  const auth = await signedIn(ctx);
+  const page1 = await (await ctx.app.request('/settings', { headers: { cookie: auth.cookie } })).text();
+  assert.match(page1, /owner@example\.test/);
+  const res = await post(ctx.app, '/settings', { csrf: auth.csrf, name: '  Test   Owner ' }, auth.cookie);
+  assert.equal(res.status, 303);
+  assert.equal(ctx.db.prepare('SELECT name FROM users WHERE id = 1').pluck().get(), 'Test Owner');
+  assert.equal((await post(ctx.app, '/settings', { name: 'x' }, auth.cookie)).status, 403);
+});
+
+test('each case tab opens and shows its part', async () => {
+  const ctx = makeApp({ extracted: EXTRACTED });
+  const auth = await signedIn(ctx);
+  const { id } = await newCase(ctx, auth, [new File(['r'], 'receipt.txt', { type: 'text/plain' })]);
+  const get = async (q) => (await ctx.app.request(`/cases/${id}${q}`, { headers: { cookie: auth.cookie } })).text();
+  assert.match(await get('?tab=proof'), /receipt\.txt/);
+  assert.match(await get('?tab=emails'), /No emails yet/);
+  assert.match(await get('?tab=details'), /Check the details/);
+  assert.match(await get('?tab=nonsense'), /Check the details/); // unknown tab falls back to Now
 });

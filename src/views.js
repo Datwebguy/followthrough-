@@ -1,172 +1,192 @@
-import { page, esc, logo } from './layout.js';
+import { page, esc } from './layout.js';
 import { icon } from './icons.js';
 import { CATEGORIES } from './writer.js';
 
-export const STATUS = { needs_you: 'Needs you', waiting: 'Waiting on them', closed: 'Closed' };
+export const STATUS = { needs_you: 'Needs you', waiting: 'Waiting on them', closed: 'Done' };
+const STATUS_ICON = { needs_you: 'inbox', waiting: 'hourglass', closed: 'circle-check' };
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c, c[0].toUpperCase() + c.slice(1)]));
 
-export const fmtDate = (s) => {
-  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00Z` : s);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const fmtDate = (s, withYear = true) => {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s ?? '') ? `${s}T00:00:00Z` : s);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 };
 export const fmtMoney = (amount, currency) => {
   try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(amount); }
   catch { return `${amount} ${currency}`; }
 };
 const money = (amount, currency) => (amount === null || amount === undefined ? '' : (currency ? fmtMoney(amount, currency) : String(amount)));
-
-export const navFor = (s) => `<form method="post" action="/signout"><input type="hidden" name="csrf" value="${esc(s.csrf)}"><button class="quiet" type="submit" aria-label="Sign out">${icon('log-out')}Sign out</button></form>`;
 const csrfField = (s) => `<input type="hidden" name="csrf" value="${esc(s.csrf)}">`;
+const addDays = (iso, days) => new Date(Date.parse(iso) + days * 86400_000).toISOString();
 
-const STATUS_ICON = { needs_you: 'inbox', waiting: 'hourglass', closed: 'circle-check' };
-
-function caseRow(c) {
-  const owed = [c.what_is_owed, money(c.amount, c.currency)].filter(Boolean).join(' · ');
-  const sub = c.working ? (c.working === 'reading' ? 'Reading what you wrote…' : 'Writing the email…')
-    : [c.other_party, owed].filter(Boolean).join(' · ');
-  return `<a class="case" href="/cases/${c.id}"><span class="ico ${c.status}">${icon(STATUS_ICON[c.status])}</span>
-    <span class="main"><strong>${esc(c.title)}</strong><span class="sub">${esc(sub || 'Details to check')}</span></span>
-    <span class="go">${icon('chevron-right')}</span></a>`;
+// One short line saying what happens next on a case.
+export function nextLine(c, draft) {
+  if (c.working === 'reading') return 'Reading what you wrote…';
+  if (c.working === 'writing') return 'Writing the email…';
+  if (c.status === 'closed') return c.outcome || 'Done';
+  if (!c.details_confirmed) return 'Check the details';
+  if (draft?.status === 'pending') return `Approve the email${c.other_party ? ` to ${c.other_party}` : ''}`;
+  if (c.status === 'waiting' && c.last_sent_at) return `Sent ${fmtDate(c.last_sent_at, false)} · follow-up ${fmtDate(addDays(c.last_sent_at, c.follow_up_days), false)}`;
+  return c.other_party || 'Open the case';
 }
 
-export function homePage(s, cases, gotBack, name = '') {
+function caseRow(c, { selected = false, draft = null } = {}) {
+  return `<a class="case${selected ? ' sel' : ''}" href="/cases/${c.id}"><span class="ico ${c.status}">${icon(STATUS_ICON[c.status])}</span>
+<span class="t"><strong>${esc(c.title)}</strong><small>${esc(nextLine(c, draft))}</small></span><span class="go">${icon('chevron-right')}</span></a>`;
+}
+
+const TABS = [['needs_you', 'Needs you'], ['waiting', 'Waiting'], ['closed', 'Done']];
+
+// The case list with its tabs. Used on the home page and beside a case on wide screens.
+export function caseList(cases, { tab = 'needs_you', selectedId = null, draftFor = () => null } = {}) {
   const n = (st) => cases.filter((c) => c.status === st).length;
-  const back = gotBack.length ? gotBack.map((g) => esc(money(g.total, g.currency))).join(' + ') : '0';
-  const stats = `<div class="stats">
-<div class="stat"><b>${n('needs_you')}</b><span><i class="dot needs_you"></i>Needs you</span></div>
-<div class="stat"><b>${n('waiting')}</b><span><i class="dot waiting"></i>Waiting</span></div>
-<div class="stat"><b>${back}</b><span><i class="dot back"></i>Got back</span></div></div>`;
-  const groups = ['needs_you', 'waiting', 'closed'].map((st) => {
-    const items = cases.filter((c) => c.status === st);
-    if (!items.length) return '';
-    return `<div class="section"><span>${STATUS[st]}</span><span>${items.length}</span></div><div class="list">${items.map(caseRow).join('')}</div>`;
-  }).join('');
-  const hello = name ? `<p class="eyebrow">Hello, ${esc(name.split(' ')[0])}</p>` : '';
-  const body = cases.length
-    ? `${hello}<h1>Your cases</h1>
-${stats}
-<a class="btn wide" href="/new">${icon('plus')}Start a new case</a>
-${groups}
-<div class="section"><span>What you've got back</span></div>
-<div class="card">${gotBack.length ? `<p class="total">${back}</p>` : '<p class="soft small" style="margin:0">Nothing recorded yet. When a case ends with money back, it shows here.</p>'}</div>`
-    : `${hello}<h1>Your cases</h1>
-<div class="card empty"><div class="big">${icon('inbox')}</div><h2 style="justify-content:center">Nothing here yet</h2>
-<p>Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>
-<a class="btn wide" href="/new">${icon('plus')}Start a new case</a></div>`;
-  return page('Home', body, { nav: navFor(s) });
+  const items = cases.filter((c) => c.status === tab);
+  const seg = `<div class="seg">${TABS.map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="/?tab=${k}">${l}${n(k) ? `<em>${n(k)}</em>` : ''}</a>`).join('')}</div>`;
+  const empty = { needs_you: 'Nothing needs you right now.', waiting: 'Nothing waiting on anyone.', closed: 'No finished cases yet.' }[tab];
+  return `${seg}${items.length ? items.map((c) => caseRow(c, { selected: c.id === selectedId, draft: draftFor(c.id) })).join('') : `<p class="soft small" style="padding:6px 4px">${empty}</p>`}`;
 }
 
-export function newCasePage(s, { sentence = '', error = '' } = {}) {
-  return page('New case', `<a class="back" href="/">${icon('chevron-left')}Your cases</a>
+export function homePage(s, cases, gotBack, { tab = 'needs_you', shell, draftFor } = {}) {
+  if (!cases.length) {
+    return page('Cases', `<h1>Cases</h1>
+<div class="card empty"><div class="big">${icon('inbox')}</div><h2 style="justify-content:center">Nothing here yet</h2>
+<p class="soft">Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>
+<a class="btn or wide" href="/new">${icon('plus')}Start a case</a></div>`, { shell, solo: true });
+  }
+  const n = (st) => cases.filter((c) => c.status === st).length;
+  const first = cases.find((c) => c.status === 'needs_you');
+  const nextCard = tab === 'needs_you' && first
+    ? `<a class="card ink" href="/cases/${first.id}" style="display:block;text-decoration:none;margin-top:12px"><div class="lbl">Next for you</div><div style="font-weight:600">${esc(nextLine(first, draftFor(first.id)))}</div><div class="small" style="color:#bdb9b1">${esc(first.title)}</div></a>` : '';
+  const back = tab === 'closed' && gotBack.length
+    ? `<div class="card"><div class="lbl">What you've got back</div><p style="margin:0;font:600 22px var(--mono)">${gotBack.map((g) => esc(money(g.total, g.currency))).join(' + ')}</p></div>` : '';
+  return page('Cases', `<h1>Cases</h1>
+<div class="strip"><div><b>${n('needs_you')}</b><span>Needs you</span></div><div><b>${n('waiting')}</b><span>Waiting</span></div><div><b>${n('closed')}</b><span>Resolved</span></div></div>
+${caseList(cases, { tab, draftFor })}${nextCard}${back}`, { shell, solo: true });
+}
+
+export function newCasePage(s, { sentence = '', error = '', shell } = {}) {
+  return page('New case', `<a class="back" href="/">${icon('chevron-left')}Cases</a>
 <h1>What are you waiting on?</h1>
-<p class="lead">Money, a refund, a reply, a decision or something promised. Say it in your own words.</p>
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
-<form class="card" method="post" action="/cases" enctype="multipart/form-data" data-wait="Saving.">${csrfField(s)}
-<label for="sentence">What happened</label>
-<textarea id="sentence" name="sentence" rows="5" required maxlength="2000" placeholder="For example: I cancelled my subscription three months ago, but they are still charging me.">${esc(sentence)}</textarea>
-<label for="proof">${icon('paperclip')} Your proof <span class="soft">(optional)</span></label>
-<p class="hint">Receipts, screenshots, cancellation emails. Up to 5 files, 10 MB each.</p>
-<input id="proof" name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx">
-<button class="wide" type="submit">Continue${icon('arrow-right')}</button>
-</form>
-<div class="card"><ul class="ticks small">
-<li>${icon('shield-check')}<span>Nothing is sent without your approval.</span></li>
-<li>${icon('mail')}<span>Emails go from Followthrough's own address, so yours stays private.</span></li>
-<li>${icon('calendar')}<span>It keeps track of replies, follow-ups and deadlines for you.</span></li></ul></div>`, { nav: navFor(s) });
+<form method="post" action="/cases" enctype="multipart/form-data" data-wait="Saving.">${csrfField(s)}
+<label for="sentence" class="soft small" style="font-weight:500">In your own words</label>
+<textarea id="sentence" name="sentence" rows="5" required maxlength="2000" placeholder="I cancelled my subscription three months ago, but they are still charging me.">${esc(sentence)}</textarea>
+<label class="file">${icon('paperclip')}<span>Add proof</span><input id="proof" name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx"></label>
+<button class="wide" type="submit">Continue</button>
+</form>`, { shell, solo: true });
 }
 
 function detailsForm(s, c, deadlines, errors = [], needName = false) {
   const opt = CATEGORIES.map((k) => `<option value="${k}"${c.category === k ? ' selected' : ''}>${CATEGORY_LABEL[k]}</option>`).join('');
-  const rows = [...deadlines.map((d) => ({ label: d.label, date: d.due_at.slice(0, 10) })), { label: '', date: '' }, { label: '', date: '' }]
-    .map((d, i) => `<div class="pair"><input name="deadline_label_${i}" placeholder="What the date is" value="${esc(d.label)}" aria-label="What the date is">
-      <input name="deadline_date_${i}" type="date" value="${esc(d.date)}" aria-label="Date"></div>`).join('');
+  const rows = [...deadlines.map((d) => ({ label: d.label, date: d.due_at.slice(0, 10) })), { label: '', date: '' }]
+    .map((d, i) => `<div class="pair"><input name="deadline_label_${i}" placeholder="What happened" value="${esc(d.label)}" aria-label="What happened">
+<input name="deadline_date_${i}" type="date" value="${esc(d.date)}" aria-label="Date"></div>`).join('');
   return `<form class="card" method="post" action="/cases/${c.id}/details">${csrfField(s)}
 <h2>${c.details_confirmed ? 'Edit the details' : 'Check the details'}</h2>
-${c.details_confirmed ? '' : '<p class="hint">Followthrough read these from what you wrote. Correct anything that is wrong.</p>'}
 ${errors.map((e) => `<p class="note">${esc(e)}</p>`).join('')}
-${needName ? '<label for="your_name">Your name</label><p class="hint">Used to sign the emails Followthrough writes for you.</p><input id="your_name" name="your_name" required maxlength="80" autocomplete="name">' : ''}
+${needName ? '<label for="your_name">Your name</label><input id="your_name" name="your_name" required maxlength="80" autocomplete="name" placeholder="Used to sign your emails">' : ''}
 <label for="title">Title</label><input id="title" name="title" required maxlength="80" value="${esc(c.title)}">
-<label for="other_party">Who owes it</label><input id="other_party" name="other_party" maxlength="120" value="${esc(c.other_party)}">
-<label for="other_party_email">Their email address</label><input id="other_party_email" name="other_party_email" type="email" value="${esc(c.other_party_email)}">
-<label for="category">Category</label><select id="category" name="category">${opt}</select>
+<div class="pair"><div><label for="other_party">Who</label><input id="other_party" name="other_party" maxlength="120" value="${esc(c.other_party)}"></div>
+<div><label for="category">Type</label><select id="category" name="category">${opt}</select></div></div>
+<label for="other_party_email">Their email</label><input id="other_party_email" name="other_party_email" type="email" value="${esc(c.other_party_email)}">
 <label for="what_is_owed">What they owe you</label><input id="what_is_owed" name="what_is_owed" maxlength="200" value="${esc(c.what_is_owed)}">
 <div class="pair"><div><label for="amount">Amount</label><input id="amount" name="amount" inputmode="decimal" value="${c.amount ?? ''}"></div>
 <div><label for="currency">Currency</label><input id="currency" name="currency" maxlength="3" placeholder="e.g. USD" value="${esc(c.currency ?? '')}"></div></div>
-<h2>Important dates</h2>
-<p class="hint">Add the dates that matter, such as when you paid, cancelled or were promised something, and any deadline you know of.</p>
-${rows}
+<label>Dates</label>${rows}
 <button class="wide" type="submit">${c.details_confirmed ? 'Save' : 'These are right'}</button>
 </form>`;
 }
 
-function draftCard(s, c, d, hasAnyDraft) {
+function draftCard(s, c, d, hasAnyDraft, editing) {
   if (!d) {
-    if (!c.details_confirmed || c.status === 'closed') return '';
-    return hasAnyDraft ? '' : `<div class="card"><h2>Email</h2><p class="soft">The first email isn't ready yet.</p>
+    if (!c.details_confirmed || c.status === 'closed' || hasAnyDraft) return '';
+    return `<div class="card"><p class="soft">The first email isn't ready yet.</p>
 <form method="post" action="/cases/${c.id}/draft">${csrfField(s)}<button class="wide" type="submit">Write the email</button></form></div>`;
   }
   const canSend = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.other_party_email || '');
-  const kind = { first: 'First email', follow_up: 'Follow-up', reply: 'Your reply' }[d.kind];
   if (d.status === 'approved') {
-    return `<div class="card"><h2>${kind}: sending</h2>${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
-<div class="mail"><div class="head">To <b>${esc(d.to_addr)}</b><br>${esc(d.subject)}</div><pre>${esc(d.body)}</pre></div>
-<form method="post" action="/drafts/${d.id}/retry">${csrfField(s)}<button class="wide" type="submit">Try sending again</button></form></div>`;
+    return `<div class="card mail">${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}<div class="h">To ${esc(d.to_addr)}</div><p><b>${esc(d.subject)}</b></p><pre>${esc(d.body)}</pre>
+<form method="post" action="/drafts/${d.id}/retry" style="margin-top:12px">${csrfField(s)}<button class="wide" type="submit">${icon('refresh-cw')}Try sending again</button></form></div>`;
   }
-  return `<div class="card"><h2>${icon('mail')}${kind}: check it, then approve</h2>
-${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
-${d.reason ? `<p class="soft small">${esc(d.reason)}</p>` : ''}
-<form method="post" action="/drafts/${d.id}/edit">${csrfField(s)}
-<div class="mail"><div class="head">From <b>Followthrough</b> &nbsp;·&nbsp; To <b>${canSend ? esc(c.other_party_email) : 'no address yet'}</b></div>
-<div class="pad"><label for="subject">Subject</label><input id="subject" name="subject" maxlength="150" value="${esc(d.subject)}">
-<label for="body">Email</label><textarea id="body" name="body" rows="14">${esc(d.body)}</textarea></div></div>
-<button class="quiet" type="submit">${icon('pencil')}Save my changes</button></form>
-<div class="actions">
+  if (editing) {
+    return `<form class="card" method="post" action="/drafts/${d.id}/edit">${csrfField(s)}
+<label for="subject">Subject</label><input id="subject" name="subject" maxlength="150" value="${esc(d.subject)}">
+<label for="body">Email</label><textarea id="body" name="body" rows="14">${esc(d.body)}</textarea>
+<div class="row2"><a class="btn ghost" href="/cases/${c.id}">Cancel</a><button type="submit">Save</button></div></form>`;
+  }
+  return `<div class="card mail">${d.error ? `<p class="note">${esc(d.error)}</p>` : ''}
+<div class="h">To ${canSend ? esc(c.other_party || c.other_party_email) : 'no address yet'} · from Followthrough</div>
+<p><b>${esc(d.subject)}</b></p><pre>${esc(d.body)}</pre></div>
 ${canSend
-    ? `<form method="post" action="/drafts/${d.id}/approve" data-wait="Sending.">${csrfField(s)}<button class="wide" type="submit">${icon('send')}Approve and send</button></form>`
-    : `<p class="note">Add their email address in the details to send this. <a href="/cases/${c.id}?edit=1">Add it</a></p>`}
-<form method="post" action="/drafts/${d.id}/reject">${csrfField(s)}<button class="link" type="submit">Drop this email</button></form>
-</div>
-<p class="soft small" style="margin:12px 0 0">${icon('lock')} Nothing is sent until you approve. It goes from Followthrough's own address, once.</p></div>`;
+    ? `<form method="post" action="/drafts/${d.id}/approve" data-wait="Sending.">${csrfField(s)}<button class="or wide" type="submit">${icon('send')}Approve and send</button></form>`
+    : `<p class="note">Add their email address to send this. <a href="/cases/${c.id}?tab=details">Add it</a></p>`}
+<div class="row2" style="margin-top:8px"><a class="btn ghost" href="/cases/${c.id}?edit=1">${icon('pencil')}Edit</a>
+<form method="post" action="/drafts/${d.id}/reject" style="display:flex">${csrfField(s)}<button class="ghost wide" type="submit">Drop</button></form></div>`;
 }
 
-export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [] }) {
-  const facts = [
-    ['Who owes it', c.other_party], ['Their email', c.other_party_email], ['Category', CATEGORY_LABEL[c.category]],
-    ['What they owe you', c.what_is_owed], ['Amount', money(c.amount, c.currency)],
-  ].filter(([, v]) => v).map(([k, v]) => `<p><span class="soft">${k}</span><span>${esc(v)}</span></p>`).join('');
-  const reading = c.working === 'reading';
-  const showForm = !reading && (!c.details_confirmed || editing || errors.length);
-  const busy = reading
-    ? '<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><h2>Reading what you wrote</h2><p class="soft small">This usually takes a few seconds. This page updates by itself.</p></div></div>'
-    : c.working === 'writing'
-      ? '<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><h2>Writing the email</h2><p class="soft small">This usually takes a few seconds. This page updates by itself.</p></div></div>'
-      : '';
-  const retry = !c.working && c.work_error
-    ? `<div class="card"><p class="note">${esc(c.work_error)}</p><form method="post" action="/cases/${c.id}/${c.details_confirmed ? 'draft' : 'read'}">${csrfField(s)}<button class="wide" type="submit">Try again</button></form></div>`
-    : '';
-  const dates = deadlines.length
-    ? deadlines.map((d) => `<p>${esc(fmtDate(d.due_at))}: ${esc(d.label)}${d.confirmed ? '' : ' <span class="soft">(not confirmed yet)</span>'}</p>`).join('')
-    : '<p class="soft">No dates yet.</p>';
-  const proof = evidence.length
-    ? evidence.map((e) => `<p><a href="/cases/${c.id}/proof/${e.id}">${esc(e.name)}</a></p>`).join('')
-    : '<p class="soft">No proof attached yet.</p>';
-  const timeline = events.map((e) => `<p><span class="when">${esc(fmtDate(e.at))}</span>${esc(e.detail)}</p>`).join('');
-  const stage = c.status === 'closed' ? 5 : sent.some((m) => m.direction === 'in') ? 4 : sent.length ? 3 : c.details_confirmed ? 2 : 1;
-  const stepper = `<div class="steps" aria-label="Progress">${['Described', 'Checked', 'Sent', 'Reply', 'Outcome']
-    .map((label, i) => `<div class="${i + 1 < stage ? 'done' : i + 1 === stage ? 'now' : ''}"><i></i><span>${label}</span></div>`).join('')}</div>`;
-  return page(c.title, `<a class="back" href="/">${icon('chevron-left')}Your cases</a>
-<h1>${esc(c.title)}</h1>
-<span class="tag ${c.status}"><i class="dot ${c.status}"></i>${STATUS[c.status]}</span>
-${stepper}
-<div class="card"><h2>${icon('file-text')}In your words</h2><p class="quote">${esc(c.description)}</p></div>
-${busy}${retry}
-${c.working ? '' : draftCard(s, c, draft, hasAnyDraft)}
-${showForm ? detailsForm(s, c, deadlines, errors, needName) : `<div class="card"><h2>${icon('file-text')}Details</h2><div class="facts">${facts}</div><p style="margin-top:10px"><a href="/cases/${c.id}?edit=1">Edit the details</a></p></div>
-<div class="card"><h2>${icon('calendar')}Important dates</h2>${dates}</div>`}
-<div class="card"><h2>${icon('paperclip')}Proof</h2>${proof}
+function waitingCard(s, c) {
+  if (c.status !== 'waiting' || !c.last_sent_at) return '';
+  const follow = addDays(c.last_sent_at, c.follow_up_days);
+  return `<div class="card"><div class="lbl">Waiting on them</div>
+<div class="k"><span>Sent</span><b>${esc(fmtDate(c.last_sent_at))}</b></div>
+<div class="k"><span>Follow-up</span><b>${esc(fmtDate(follow))}</b></div>
+<form method="post" action="/cases/${c.id}/draft" style="margin-top:10px">${csrfField(s)}<button class="ghost wide" type="submit">Write a follow-up now</button></form></div>`;
+}
+
+export function casePage(s, c, { deadlines, evidence, events, errors = [], editing = false, needName = false, draft = null, hasAnyDraft = false, sent = [], tab = 'now', list = '', shell }) {
+  const stage = c.status === 'closed' ? 5 : sent.some((m) => m.direction === 'in') ? 3 : sent.length ? 2 : 1;
+  const prog = `<div class="prog">${[1, 2, 3, 4, 5].map((i) => `<i class="${i < stage ? 'on' : i === stage ? 'now' : ''}"></i>`).join('')}</div>
+<div class="plab"><span>Told</span><span>Sent</span><span>Reply</span><span>Next</span><span>Outcome</span></div>`;
+  const t = errors.length || (editing && !draft) ? 'details' : tab;
+  const tabs = `<div class="tabs">${[['now', 'Now'], ['emails', 'Emails', sent.length], ['proof', 'Proof', evidence.length], ['details', 'Details']]
+    .map(([k, l, n]) => `<a class="${k === t ? 'on' : ''}" href="/cases/${c.id}${k === 'now' ? '' : `?tab=${k}`}">${l}${n ? `<em>${n}</em>` : ''}</a>`).join('')}</div>`;
+
+  let body = '';
+  if (t === 'now') {
+    const busy = c.working
+      ? `<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><b>${c.working === 'reading' ? 'Reading what you wrote' : 'Writing the email'}</b><div class="soft small">A few seconds. This page updates by itself.</div></div></div>` : '';
+    const retry = !c.working && c.work_error
+      ? `<div class="card"><p class="note">${esc(c.work_error)}</p><form method="post" action="/cases/${c.id}/${c.details_confirmed ? 'draft' : 'read'}">${csrfField(s)}<button class="wide" type="submit">${icon('refresh-cw')}Try again</button></form></div>` : '';
+    const action = c.working ? '' : (!c.details_confirmed ? detailsForm(s, c, deadlines, [], needName) : draftCard(s, c, draft, hasAnyDraft, editing) || waitingCard(s, c));
+    const today = new Date().toISOString().slice(0, 10);
+    const nextDate = deadlines.filter((d) => d.confirmed && d.due_at.slice(0, 10) >= today).sort((a, b) => a.due_at.localeCompare(b.due_at))[0];
+    const recent = events.slice(0, 4).map((e) => `<p><span class="when">${esc(fmtDate(e.at, false))}</span><span>${esc(e.detail)}</span></p>`).join('');
+    body = `${busy}${retry}${action}
+${nextDate ? `<div class="card"><div class="k"><span>${esc(nextDate.label)}</span><b>${esc(fmtDate(nextDate.due_at))}</b></div></div>` : ''}
+<div class="acts" style="margin-top:14px">${recent}</div>`;
+  } else if (t === 'emails') {
+    body = sent.length
+      ? `<div class="card">${sent.map((m) => `<details><summary>${m.direction === 'out' ? 'You' : esc(c.other_party || 'Them')} · <span class="mono">${esc(fmtDate(m.at))}</span><div class="soft small" style="font-weight:500">${esc(m.subject)}</div></summary><pre class="mail" style="margin-top:8px">${esc(m.text)}</pre></details>`).join('')}</div>`
+      : '<p class="soft small">No emails yet.</p>';
+  } else if (t === 'proof') {
+    body = `<div class="card">${evidence.length ? evidence.map((e) => `<div class="k"><a href="/cases/${c.id}/proof/${e.id}">${icon('file-text')} ${esc(e.name)}</a><span class="mono">${esc(fmtDate(e.added_at, false))}</span></div>`).join('') : '<p class="soft small" style="margin:0">No proof yet.</p>'}</div>
 <form method="post" action="/cases/${c.id}/evidence" enctype="multipart/form-data">${csrfField(s)}
-<label for="more">Add proof</label><input id="more" name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx">
-<button class="quiet" type="submit">${icon('plus')}Add</button></form></div>
-${sent.length ? `<div class="card"><h2>${icon('mail')}Emails</h2>${sent.map((m) => `<details><summary>${m.direction === 'out' ? 'You' : esc(c.other_party || 'Them')}, ${esc(fmtDate(m.at))}: ${esc(m.subject)}</summary><pre class="mail">${esc(m.text)}</pre></details>`).join('')}</div>` : ''}
-<div class="card"><h2>${icon('clock')}What has happened</h2><div class="timeline">${timeline}</div></div>`, { nav: navFor(s), refresh: c.working ? 2 : 0 });
+<label class="file">${icon('paperclip')}<span>Choose files</span><input name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx"></label>
+<button class="ghost wide" type="submit">${icon('plus')}Add proof</button></form>`;
+  } else {
+    const facts = [['Who', c.other_party], ['Their email', c.other_party_email], ['Type', CATEGORY_LABEL[c.category]], ['What they owe you', c.what_is_owed], ['Amount', money(c.amount, c.currency)]]
+      .filter(([, v]) => v).map(([k, v]) => `<div class="k"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
+    const dates = deadlines.map((d) => `<div class="k"><span>${esc(d.label)}</span><b>${esc(fmtDate(d.due_at))}</b></div>`).join('');
+    body = (errors.length || editing || !c.details_confirmed)
+      ? detailsForm(s, c, deadlines, errors, needName)
+      : `<div class="card">${facts}${dates}</div><div class="card"><div class="lbl">In your words</div><p style="margin:0">${esc(c.description)}</p></div>
+<a class="btn ghost wide" href="/cases/${c.id}?tab=details&edit=1">${icon('pencil')}Edit the details</a>`;
+  }
+
+  const head = `<a class="back" href="/">${icon('chevron-left')}Cases</a>
+<h1 style="margin-top:8px">${esc(c.title)}</h1>
+<span class="chip ${c.status}"><i class="dot"></i>${esc(c.status === 'needs_you' ? nextLine(c, draft) : STATUS[c.status])}</span>
+${prog}${tabs}`;
+  const main = `${head}${body}`;
+  return page(c.title, list ? `<div class="split"><div class="pane-list"><h1 style="font-size:26px">Cases</h1>${list}</div><div>${main}</div></div>` : main,
+    { shell, refresh: c.working ? 2 : 0 });
+}
+
+export function settingsPage(s, user, { shell, saved = false } = {}) {
+  return page('You', `<h1>You</h1>
+${saved ? '<p class="note" style="background:var(--done-bg);color:var(--done)">Saved.</p>' : ''}
+<form class="card" method="post" action="/settings">${csrfField(s)}
+<label for="name">Your name</label><input id="name" name="name" maxlength="80" value="${esc(user.name)}" placeholder="Used to sign your emails">
+<label>Email</label><p class="soft" style="margin:4px 0 14px">${esc(user.email)}</p>
+<button class="wide" type="submit">Save</button></form>
+<form method="post" action="/signout">${csrfField(s)}<button class="ghost wide" type="submit">${icon('log-out')}Sign out</button></form>`, { shell, solo: true });
 }
