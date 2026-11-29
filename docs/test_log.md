@@ -44,3 +44,35 @@ Live checks on the real Sprite. Date, result and output for each.
 - Still to prove: opening the link after the Sprite has paused wakes the app. Needs the owner's phone (signed in to Fly) now, or the public link once sign-in exists in Step 3.
 - Note: the Sprite runs Node 24. The app works on Node 22 and 24 (`engines` is `>=22`).
 - Phone check (2026-11-29, 10:26): the owner opened `https://followthrough-b65ln.sprites.app` on a phone, signed in to Fly. The home page loaded with the approved sentence. Screenshot: `docs/proof/step2_phone_home.jpg`. The Sprite's state just before the request was not recorded, so the wake-after-pause check is repeated in Step 3 once the link is public, with the state checked before the request.
+
+## Step 3: Sign-in, doorbells and keep-awake (2026-11-29)
+
+Studied before building (ideas only, no code copied): Roost (sign-in, mail reading, daily wake), Swappy (doorbell and safety-net tick), Rusuban (Tasks API lease), Doris (untrusted data and no-leak tests), Skald (public demo page), Night Shift (keep-awake during work).
+
+### Automated tests: `npm test`, 31 of 31 passed
+- A signed-out visit to `/` goes to `/signin` (HTTP 303). Signed-out actions get 401.
+- The owner's address gets one email with a 6-digit code and a link. Another address sees the same page and nothing is sent.
+- A code works once, and expires after 15 minutes. A link works once, and expires after 15 minutes.
+- Five wrong codes void the sign-in, even if the right code follows.
+- At most three sign-in emails an hour.
+- Codes, links and sessions are stored only as SHA-256 hashes (the database dump holds none of them).
+- The session cookie is HttpOnly, Secure, SameSite=Lax. A session ends after 30 days.
+- Signed-in actions need the CSRF token (missing, wrong and cross-site requests get 403). The sign-in forms need their own token.
+- With no owner address saved, nobody can sign in and nothing is sent.
+- Doorbells answer without sign-in, ignore the body (junk, broken, instruction-like and 9 KB bodies change nothing and send nothing), refuse bodies over 10 KB, and are rate limited (the 7th tick in a minute gets 429).
+- A check never runs twice at once, and always releases its keep-awake hold, also when a part fails.
+- No public page or doorbell answer shows private data (case title, other party, owed text, reply text, the owner address). No key-like text in the source.
+
+### Live, on the Sprite (checkpoint v6 taken before the deploy)
+- `GET /` signed out: HTTP 303 to `/signin`.
+- `POST /signout` signed out: HTTP 401.
+- `POST /hooks/email` with an instruction-like JSON body: HTTP 202. `POST /hooks/tick`: HTTP 202. The database shows `job_runs`: email done, tick done. Users 0, sign-in links 0 (the junk body created nothing).
+- Migrations applied: `001_init.sql`, `002_signin_and_limits.sql`.
+- Keep-awake against the real Tasks API: during a lease, `GET /v1/tasks` listed the task with an expiry five minutes ahead. After release the list was empty.
+
+### Still to prove (needs the owner's address, or the link made public)
+- A real sign-in code and link emailed to the owner's address, then used once on the phone. Blocked: the address was left blank.
+- The link made public, only after the live sign-in works.
+- Waking on request: a stopped or paused service starts again on a request to the public link (Roost reported that a stopped service did not).
+- The 30 minute check running on schedule from GitHub Actions. Blocked: scheduled workflows only run from the default branch, so `tick.yml` has to reach `main`.
+- cron-job.org as a second caller (owner action).
