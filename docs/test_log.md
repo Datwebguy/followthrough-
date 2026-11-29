@@ -43,3 +43,4 @@ Live checks on the real Sprite. Date, result and output for each.
 - The Sprite link, requested from outside, is sent to the Fly sign-in page (HTTP 302), because it is private for now.
 - Still to prove: opening the link after the Sprite has paused wakes the app. Needs the owner's phone (signed in to Fly) now, or the public link once sign-in exists in Step 3.
 - Note: the Sprite runs Node 24. The app works on Node 22 and 24 (`engines` is `>=22`).
+- Phone check (2026-11-29, 10:26): the owner opened `https://followthrough-b65ln.sprites.app` on a phone, signed in to Fly. The home page loaded with the approved sentence. Screenshot: `docs/proof/step2_phone_home.jpg`. The Sprite's state just before the request was not recorded, so the wake-after-pause check is repeated in Step 3 once the link is public, with the state checked before the request.
