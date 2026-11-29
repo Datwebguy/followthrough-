@@ -34,7 +34,7 @@ export function tryStartPage({ formToken, sentence = '', name = '', error = '' }
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
 <form method="post" action="/try" data-wait="Starting.">${hidden}
 <textarea name="sentence" required maxlength="1000" placeholder="What are you owed or still waiting on?">${esc(sentence)}</textarea>
-<div class="chips">${TRY_EXAMPLES.map((e) => `<button class="chip-btn" type="submit" name="example" value="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+<div class="chips">${TRY_EXAMPLES.map((e) => `<button class="chip-btn" type="submit" formnovalidate name="example" value="${esc(e)}">${esc(e)}</button>`).join('')}</div>
 <input name="name" maxlength="60" placeholder="Your first name (optional)" value="${esc(name)}">
 <button class="wide" type="submit">Show me</button></form>`, { publicNav: true });
 }
