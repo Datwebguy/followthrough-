@@ -1,6 +1,7 @@
 import { page, esc } from './layout.js';
 import { icon } from './icons.js';
 import { TRY_EXAMPLES } from './trymode.js';
+import { flow } from './flow.js';
 
 const ONE_LINER = "Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.";
 const NAMES = { agentmail: 'AgentMail', openrouter: 'OpenRouter', openai: 'OpenAI', box: 'Box', slack_bot: 'Slack' };
@@ -12,15 +13,13 @@ export function connectorLine(providers) {
   return `<div class="conns">${live.map((p) => `<span><i class="live"></i>${NAMES[p]} <em>${JOBS[p]}</em></span>`).join('')}</div>`;
 }
 
-export function landingPage({ stats, providers, formToken }) {
-  const n = (v) => `<b>${Number(v) || 0}</b>`;
+export function landingPage({ stats, providers }) {
+  const chip = (ic, v, label) => `<span>${icon(ic)}<b>${Number(v) || 0}</b>${label}</span>`;
   return page('Followthrough', `<p class="hero-t">Tell Followthrough what you're owed or still waiting on.</p>
 <p class="lead">Attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>
-<div class="row2" style="margin:0 0 16px"><a class="btn or" href="/try">${icon('arrow-right')}Try it now</a><a class="btn ghost" href="/signin">Sign in</a></div>
-<p class="mono" style="margin:-6px 0 18px">No account needed to try. Nothing is sent.</p>
-<div class="strip four"><div>${n(stats.cases)}<span>Cases started</span></div><div>${n(stats.sent)}<span>Emails sent</span></div><div>${n(stats.replies)}<span>Replies explained</span></div><div>${n(stats.followups)}<span>Follow-ups</span></div></div>
-<div class="steps"><div class="step"><b>01</b>Tell Followthrough what you're waiting on.</div><div class="step"><b>02</b>You approve the email.</div>
-<div class="step"><b>03</b>Followthrough reads the response, explains what they said and recommends the next step.</div><div class="step"><b>04</b>You get an outcome.</div></div>
+${flow()}
+<div class="row2" style="margin:0 0 16px"><a class="btn or" href="/try">Try it now</a><a class="btn ghost" href="/signin">Sign in</a></div>
+<div class="chips2">${chip('inbox', stats.cases, 'cases')}${chip('send', stats.sent, 'emails sent')}${chip('message-square-reply', stats.replies, 'replies explained')}${chip('refresh-cw', stats.followups, 'follow-ups')}</div>
 ${connectorLine(providers)}`, { publicNav: true });
 }
 
@@ -30,7 +29,7 @@ export function tryStartPage({ formToken, sentence = '', name = '', error = '' }
   const hidden = `<input type="hidden" name="csrf" value="${esc(formToken)}">`;
   return page('Try it', `<a class="back" href="/">${icon('chevron-left')}Followthrough</a>
 <h1>Try it now</h1>
-<p class="soft" style="margin-top:-6px">No account. Nothing is sent. Deleted after a day.</p>
+<p class="soft small" style="margin-top:-6px">No account needed. Nothing is sent.</p>
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
 <form method="post" action="/try" data-wait="Starting.">${hidden}
 <textarea name="sentence" required maxlength="1000" placeholder="What are you owed or still waiting on?">${esc(sentence)}</textarea>

@@ -58,7 +58,7 @@ export function homePage(s, cases, gotBack, { tab = 'needs_you', shell, draftFor
   const nextCard = tab === 'needs_you' && first
     ? `<a class="card ink" href="/cases/${first.id}" style="display:block;text-decoration:none;margin-top:12px"><div class="lbl">Next for you</div><div style="font-weight:600">${esc(nextLine(first, draftFor(first.id)))}</div><div class="small" style="color:#bdb9b1">${esc(first.title)}</div></a>` : '';
   const back = tab === 'closed' && gotBack.length
-    ? `<div class="card"><div class="lbl">What you've got back</div><p style="margin:0;font:600 22px var(--mono)">${gotBack.map((g) => esc(money(g.total, g.currency))).join(' + ')}</p></div>` : '';
+    ? `<div class="card"><div class="lbl">What you've got back</div><p style="margin:0;font-size:24px;font-weight:700;letter-spacing:-.03em">${gotBack.map((g) => esc(money(g.total, g.currency))).join(' + ')}</p></div>` : '';
   return page('Cases', `<h1>Cases</h1>
 <div class="strip"><div><b>${n('needs_you')}</b><span>Needs you</span></div><div><b>${n('waiting')}</b><span>Waiting</span></div><div><b>${n('closed')}</b><span>Resolved</span></div></div>
 ${caseList(cases, { tab, draftFor })}${nextCard}${back}`, { shell, solo: true });

@@ -58,5 +58,5 @@ test('the front page shows only totals, never anyone details', async () => {
   ctx.db.prepare("INSERT INTO cases (user_id,title,other_party,created_at,updated_at) VALUES (1,'PRIVATE-TITLE','PRIVATE-PARTY','n','n')").run();
   const html = await (await ctx.app.request('/')).text();
   assert.ok(!/PRIVATE|x@example\.test/.test(html));
-  assert.match(html, /Cases started/);
+  assert.match(html, /emails sent/);
 });

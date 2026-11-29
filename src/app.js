@@ -20,6 +20,7 @@ import { createNotify } from './notify.js';
 import { createTimers } from './timers.js';
 import { createTry } from './trymode.js';
 import { landingPage, tryStartPage, tryRunPage, connectorLine } from './public.js';
+import { flow } from './flow.js';
 
 const SESSION_COOKIE = '__Host-ft';
 // Per person, so one account can't misuse the service or run up costs.
@@ -127,7 +128,7 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, connect
       <input type="hidden" name="email" value="${esc(email)}">
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="6-digit code" aria-label="6-digit code" style="font:600 22px var(--mono);letter-spacing:.3em;text-align:center">
       <button class="wide" type="submit">Sign in</button></form>`;
-    const steps = `<div class="steps"><div class="step"><b>01</b>Tell Followthrough what you're waiting on.</div><div class="step"><b>02</b>You approve the email.</div><div class="step"><b>03</b>You get an outcome.</div></div>`;
+    const steps = flow();
     const body = stage === 'sent'
       ? `<h1 style="margin-top:22px">Check your email</h1><div class="card"><p class="soft">If that address can sign in, a 6-digit code and a link are on their way. Each works once, for ${LINK_MINUTES} minutes.</p>${enter}</div>
 <p class="soft small"><a href="/signin">Send a new code</a></p>`
@@ -418,10 +419,12 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
   // Public, and holds nothing private: only how it works.
   app.get('/demo', (c) => c.html(page('How it works', `<p class="hero-t">How Followthrough works</p>
 <p class="lead">${esc(oneLiner)}</p>
-<div class="steps">${["Tell Followthrough what you're waiting on.", 'Attach your proof.', 'Followthrough prepares an email.', 'You approve the email. Followthrough sends it from its own email address.',
-    'Followthrough reads the response, explains what they said and recommends the next step.', "If there's no response, it prepares another email for your approval. It also tracks relevant deadlines.", 'You get an outcome.']
-    .map((t, i) => `<div class="step"><b>0${i + 1}</b>${esc(t)}</div>`).join('')}</div>
-<a class="btn wide" href="/signin">Sign in</a>`)));
+${flow()}
+<div class="card">${[['file-text', "Tell Followthrough what you're waiting on."], ['paperclip', 'Attach your proof.'], ['pen-line', 'Followthrough prepares an email.'],
+    ['circle-check', 'You approve the email. Followthrough sends it from its own email address.'], ['message-square-reply', 'Followthrough reads the response, explains what they said and recommends the next step.'],
+    ['refresh-cw', "If there's no response, it prepares another email for your approval. It also tracks relevant deadlines."], ['flag', 'You get an outcome.']]
+    .map(([ic, t]) => `<div class="k" style="justify-content:flex-start;gap:12px"><span style="color:var(--accent)">${icon(ic)}</span><b style="text-align:left;font-weight:500">${esc(t)}</b></div>`).join('')}</div>
+<div class="row2"><a class="btn or" href="/try">Try it now</a><a class="btn ghost" href="/signin">Sign in</a></div>`, { publicNav: true })));
 
   app.get('/favicon.svg', (c) => c.body(favicon, 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }));
   app.get('/healthz', (c) => c.json({ ok: true }));
