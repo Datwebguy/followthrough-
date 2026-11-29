@@ -27,7 +27,7 @@ Every integration goes through a Sprites connector. No provider key is stored on
 ## 2. OpenAI: writing and reading (core)
 **Connector:** OpenAI, API key (bring your own). The catalog says it covers "OpenAI's Responses, Chat Completions and Embeddings APIs from a Sprite without an OpenAI key inside it." The owner's OpenAI key is pasted into the connector in the Fly.io dashboard, never on the Sprite.
 
-**Backup:** OpenRouter managed connector. It needs no account or key and is billed with the Sprites plan. Switch only if the OpenAI connector is unavailable.
+**Backup:** OpenRouter connector, added with the owner's own OpenRouter key (free to create at https://openrouter.ai/keys). Gateway path: `/v1/chat/completions`. Free models (names ending `:free`) work for testing but share rate limits, so a busy model can answer 429; the model name is a setting. Confirmed working on Nov 29, 2026.
 
 **What it does:**
 - Turns the user's one sentence into case details: who, what's owed, amount, dates and category.

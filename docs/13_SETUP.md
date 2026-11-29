@@ -23,7 +23,7 @@ Add the label `followthrough` to the Sprite (see the CLI commands reference).
 |---|---|---|
 | AgentMail | your AgentMail API key (create one at https://console.agentmail.to) | label `followthrough` |
 | OpenAI | your OpenAI API key (https://platform.openai.com/api-keys), pasted into the connector | label `followthrough` |
-| OpenRouter (backup) | managed, one click, no key | label `followthrough` |
+| OpenRouter (backup) | your OpenRouter key (https://openrouter.ai/keys), pasted into the connector | label `followthrough` |
 | Box | OAuth, approve in Box | label `followthrough` |
 | Slack (Bot) | OAuth (optional) | label `followthrough` |
 

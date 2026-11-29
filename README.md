@@ -21,7 +21,7 @@ Followthrough is a personal agent that lives on a Fly.io Sprite. It is for situa
 | App | Node.js, server-rendered pages, phone first |
 | Storage | SQLite on the Sprite's own disk |
 | Email | AgentMail, through a Sprites connector |
-| Writing and reading | OpenAI, through a Sprites connector (OpenRouter managed connector as backup) |
+| Writing and reading | OpenAI, through a Sprites connector (OpenRouter connector as backup) |
 | Proof files | Box, through a Sprites connector |
 | Notifications | Email, plus Slack through a Sprites connector (optional) |
 

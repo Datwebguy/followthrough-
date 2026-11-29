@@ -47,7 +47,7 @@ A hardware-isolated Linux computer for agents: 8 vCPUs, managed memory and 100 G
 - Endpoint allow and block lists can narrow each connector. These are set through the Connectors API. Block rules win.
 - `curl -s https://api.sprites.dev/v1/gateway/list` shows connected providers.
 - The Gateway Playground on each connector's page tests calls without code.
-- **OpenRouter** can be a managed connector, so no OpenRouter account is needed.
+- **OpenRouter** is a connector you add with your own OpenRouter key. The managed one-click version was not offered on our account on Nov 29, 2026 (checked in the dashboard and the gateway list).
 
 ## Common gateway errors
 - `403 connection denies all sprites by default`: grant access to our Sprite.
