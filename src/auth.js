@@ -54,7 +54,9 @@ export function createAuth({ db, now = Date.now }) {
     if (!token) return null;
     const row = db.prepare('SELECT * FROM sign_in_links WHERE token_hash = ?').get(sha256(token));
     if (!row || row.used_at || Date.parse(row.expires_at) <= now()) return null;
-    return consume(row) ? newSession(row.user_id) : null;
+    if (!consume(row)) return null;
+    db.prepare('UPDATE sign_in_links SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(iso(now()), row.user_id);
+    return newSession(row.user_id);
   }
 
   function verifyCode(emailInput, codeInput, visitor = 'unknown') {
@@ -64,18 +66,27 @@ export function createAuth({ db, now = Date.now }) {
     const code = String(codeInput ?? '').replace(/\D/g, '');
     const allowed = owner();
     if (!email || !allowed || email !== allowed || code.length !== 6) return null;
-    const row = db.prepare(`SELECT l.* FROM sign_in_links l JOIN users u ON u.id = l.user_id
-      WHERE u.email = ? AND l.used_at IS NULL AND l.expires_at > ? ORDER BY l.created_at DESC LIMIT 1`)
-      .get(email, iso(t));
-    if (!row) return null;
-    const attempts = row.attempts + 1;
-    db.prepare('UPDATE sign_in_links SET attempts = ? WHERE token_hash = ?').run(attempts, row.token_hash);
-    if (attempts > MAX_WRONG_CODES) return null;
-    if (!safeEqual(row.code_hash, sha256(`${email}:${code}`))) {
-      if (attempts >= MAX_WRONG_CODES) consume(row); // too many wrong codes: this sign-in is void
+    // Every code sent in the last 15 minutes and not yet used still works, so asking
+    // for a new one doesn't break the code already in the inbox.
+    const live = db.prepare(`SELECT l.* FROM sign_in_links l JOIN users u ON u.id = l.user_id
+      WHERE u.email = ? AND l.used_at IS NULL AND l.expires_at > ? ORDER BY l.created_at DESC`)
+      .all(email, iso(t));
+    if (!live.length) return null;
+    // Wrong guesses are counted on every live code, so five wrong tries void them all.
+    const wrong = Math.max(...live.map((r) => r.attempts)) + 1;
+    if (wrong > MAX_WRONG_CODES) return null;
+    const row = live.find((r) => safeEqual(r.code_hash, sha256(`${email}:${code}`)));
+    if (!row) {
+      for (const r of live) {
+        db.prepare('UPDATE sign_in_links SET attempts = ? WHERE token_hash = ?').run(wrong, r.token_hash);
+        if (wrong >= MAX_WRONG_CODES) consume(r);
+      }
       return null;
     }
-    return consume(row) ? newSession(row.user_id) : null;
+    if (!consume(row)) return null;
+    // Signed in: any other code or link still waiting in the inbox stops working.
+    db.prepare('UPDATE sign_in_links SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(iso(t), row.user_id);
+    return newSession(row.user_id);
   }
 
   function newSession(userId) {

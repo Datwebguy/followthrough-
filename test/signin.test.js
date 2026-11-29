@@ -178,3 +178,41 @@ test('responses carry the safety headers', async () => {
   assert.equal(res.headers.get('cache-control'), 'no-store');
   assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
 });
+
+test('an earlier code still works after asking for a new one', async () => {
+  const ctx = makeApp();
+  const first = await requestCode(ctx);
+  await requestCode(ctx);
+  assert.equal(ctx.mails.length, 2);
+  const code = first.mail.text.match(/\b(\d{6})\b/)[1];
+  const res = await post(ctx.app, '/signin/code', { email: OWNER, code, csrf: first.form.csrf }, first.form.cookie);
+  assert.equal(res.status, 303);
+  assert.ok(cookieValue(res, '__Host-ft'));
+});
+
+test('wrong guesses count across every live code', async () => {
+  const ctx = makeApp();
+  const a = await requestCode(ctx);
+  const b = await requestCode(ctx);
+  const codes = [a, b].map((r) => r.mail.text.match(/\b(\d{6})\b/)[1]);
+  let wrong = '000000';
+  while (codes.includes(wrong)) wrong = String(Number(wrong) + 1).padStart(6, '0');
+  for (let i = 0; i < 5; i++) await post(ctx.app, '/signin/code', { email: OWNER, code: wrong, csrf: b.form.csrf }, b.form.cookie);
+  for (const code of codes) {
+    const res = await post(ctx.app, '/signin/code', { email: OWNER, code, csrf: b.form.csrf }, b.form.cookie);
+    assert.equal(cookieValue(res, '__Host-ft'), null);
+  }
+});
+
+test('after signing in, the other codes and links stop working', async () => {
+  const ctx = makeApp();
+  const a = await requestCode(ctx);
+  const b = await requestCode(ctx);
+  const codeB = b.mail.text.match(/\b(\d{6})\b/)[1];
+  await post(ctx.app, '/signin/code', { email: OWNER, code: codeB, csrf: b.form.csrf }, b.form.cookie);
+  const codeA = a.mail.text.match(/\b(\d{6})\b/)[1];
+  const viaCode = await post(ctx.app, '/signin/code', { email: OWNER, code: codeA, csrf: a.form.csrf }, a.form.cookie);
+  assert.equal(cookieValue(viaCode, '__Host-ft'), null);
+  const viaLink = await ctx.app.request(new URL(a.mail.text.match(/https:\/\/\S+/)[0]).pathname);
+  assert.equal(cookieValue(viaLink, '__Host-ft'), null);
+});
