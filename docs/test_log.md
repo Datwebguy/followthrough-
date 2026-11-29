@@ -111,3 +111,48 @@ All HTTP 200. The longest first load was 1.15 s, after 15 minutes asleep. The 50
 - GitHub scheduled slots 10:07, 10:37 and 11:07 did not run. GitHub stays as the backup only.
 
 ### Still to prove
+
+## Step 4: Cases (2026-11-29)
+
+### Automated (`npm test`, part of 61 passing)
+- Signed out, `/new`, `/cases/:id` and proof links go to sign-in.
+- A case is made from the description; its details and dates wait for the user to confirm (dates count only once confirmed).
+- When the writer is down, no case is made and the user's words stay on the page.
+- The user's corrections are checked in code: bad email, amount, currency and dates are refused with plain messages, all shown together.
+- Proof is saved under the case's own folder on the Sprite's disk, opens only for its owner (served with a sandboxing header), and odd file types are refused and noted on the case.
+- One person can never open, list or edit another person's case or proof.
+- The home page groups cases into Needs you, Waiting on them and Closed, and shows what came back.
+- Writer checks: JSON is read from plain or fenced answers; bad answers are rejected; invented or invalid fields (email, category, impossible dates, negative amounts) are dropped, not guessed; a busy model moves on to the next; when all fail, the writer says so.
+
+### Live writer on the Sprite (OpenRouter free models through the connector)
+- First test: correct results but slow (19 to 28 s). Timing each model showed most failures were rate limits and one "thinking" model running out of room. Fixed: fastest model first, thinking kept brief.
+- After the fix, "I cancelled my subscription three months ago, but they are still charging me." with today 2026-11-29: answered in 2.6 s, title "Subscription charges after cancellation", date "cancelled subscription: 2026-08-29".
+- "My landlord Mark Davies (mark.davies@example.com) still has my £850 deposit. I moved out on 31 August 2026 and he promised it within 10 days.": other party Mark Davies, the email, amount 850 GBP, dates 2026-08-31 (moved out) and 2026-09-10 (deposit due).
+- While a description is read, the page says "Reading what you wrote" straight away.
+
+### Still to prove
+- The owner makes a real case on the phone (screenshots).
+
+## Step 5: Email out (2026-11-29)
+
+### Finding
+- The AgentMail key in the connector can send and read, but has no draft permissions ("missing the 'draft_create' permission"). Drafts are therefore kept in Followthrough's database, which is where the approval gate lives anyway. A key with draft permissions would also show them in the AgentMail console.
+- AgentMail's docs (read today): a send with an `Idempotency-Key` header never sends twice; keys expire after 24 hours and a reused key with changed content gets 409. So the database's own "pending to approved" step is the main guard and the key is the second.
+
+### Automated (`npm test`, part of 61 passing)
+- Confirming the details writes the first email, signed with the user's name, with a reply-by date worked out in code. Nothing is sent.
+- Without a name, nothing is confirmed and no email is written.
+- Approving sends once, with the draft's Idempotency-Key; the case moves to "Waiting on them" and keeps the thread.
+- Approving three times at the same moment, then again, then "try again": exactly one send.
+- No send without approval, without the CSRF token, or from a doorbell.
+- No address, no send.
+- A refused send (4xx) goes back for checking with a new key and says nothing was sent.
+- An unclear send (timeout, 5xx) is locked against edits and finished later with the same key: exactly one email.
+- A dropped draft is never sent. Nobody can act on another person's draft.
+- When the writer is down, no draft is made and the case offers "Write the email".
+
+### Live writer on the Sprite
+- First email for the deposit example: 3.0 s. Subject "£850 deposit refund request"; it used only the given facts, asked for a reply by the date code supplied, and was signed with the given name. Nothing was sent.
+
+### Still to prove
+- A real email sent to an address the owner controls, after the owner taps Approve, and only one copy arriving.
