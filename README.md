@@ -4,6 +4,8 @@ Tell Followthrough what you're owed or still waiting on, attach your proof, and 
 
 **App:** [followthrough-b65ln.sprites.app](https://followthrough-b65ln.sprites.app) · runs on one Fly.io Sprite
 
+**Videos:** [2-minute pitch](docs/demo/followthrough_pitch.mp4) · [84-second phone walkthrough](docs/demo/followthrough_demo.mp4)
+
 ## Judges, start here (30 seconds, no account)
 
 1. Open [followthrough-b65ln.sprites.app/try](https://followthrough-b65ln.sprites.app/try).
@@ -44,8 +46,9 @@ flowchart LR
 | Home | One Fly.io Sprite. The `web` service starts on request and the Sprite sleeps when idle. |
 | App | Node.js 22+, Hono, server-rendered pages, phone first. |
 | Storage | SQLite on the Sprite's own disk. Checkpoint before every deploy. |
+| Proof copy | Box, one folder per case, through a Sprites connector. |
 | Email | AgentMail through a Sprites connector: send, read, conversations, Idempotency-Key on every send. |
-| Writing and reading | OpenRouter through a Sprites connector. The writer only words things; plain code decides dates, deadlines, status and sending. |
+| Writing and reading | NEAR AI first, free OpenRouter models as backup, both through Sprites connectors. The writer only words things; plain code decides dates, deadlines, status and sending. |
 | Proof files | Kept with each case on the Sprite's disk, opened only by their owner. |
 | The 30 minute check | A Railway cron calls `/hooks/tick`; GitHub Actions is the backup. |
 
@@ -66,7 +69,7 @@ flowchart LR
 
 ## Proof
 
-Every step is recorded with results and screenshots in [`docs/test_log.md`](docs/test_log.md). `npm test` runs 96 automated checks.
+Every step is recorded with results and screenshots in [`docs/test_log.md`](docs/test_log.md). `npm test` runs 100 automated checks.
 
 | Shown live | Where |
 |---|---|
