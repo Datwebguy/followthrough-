@@ -63,3 +63,15 @@ test('when every model fails, the writer says so instead of making something up'
   const writer = createWriter({ gateway: gw, models: () => ['a', 'b'], log: () => {}, sleep: async () => {} });
   await assert.rejects(writer.extractCase('something owed to me', '2026-12-01'), /not available/);
 });
+
+test('NEAR AI is asked first when it is connected, and the free models are the backup', async () => {
+  const gw = fakeGateway([Object.assign(new Error('down'), { status: 500 }), '{"title":"Refund","category":"refunds","dates":[]}']);
+  gw.connections = async () => [{ provider: 'custom_api', display_name: 'NEAR AI' }];
+  const providers = [];
+  const orig = gw.request;
+  gw.request = (p, ...rest) => { providers.push(p); return orig(p, ...rest); };
+  const writer = createWriter({ gateway: gw, models: () => ['free'], log: () => {}, sleep: async () => {} });
+  const v = await writer.extractCase('Refund please', '2026-12-01');
+  assert.equal(v.title, 'Refund');
+  assert.deepEqual(providers, ['near', 'openrouter']);
+});

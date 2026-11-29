@@ -5,6 +5,8 @@ export const CATEGORIES = ['subscriptions', 'refunds', 'payments', 'deposits', '
 
 // Fastest first, measured on the Sprite on 2026-11-29. Free models share rate limits,
 // so the writer falls through to the next one when a model is busy.
+// The paid NEAR AI connector is tried first when it is connected; the free models are the backup.
+export const NEAR_MODEL = 'anthropic/claude-haiku-5-5';
 export const DEFAULT_MODELS = [
   'baidu/ernie-5.5-flash-preview:free',
   'nvidia/nemotron-3.5-lightning:free',
@@ -70,17 +72,21 @@ export function createWriter({ gateway, models = () => DEFAULT_MODELS, log = con
   // Tries each model in turn. A busy, failing or badly answering model moves on to the next.
   async function askJson(messages, validate) {
     const errors = [];
-    for (const [i, model] of models().entries()) {
+    const list = models().map((model) => ({ model, via: 'openrouter' }));
+    const hasNear = await Promise.resolve(gateway.connections?.())
+      .then((c) => (c ?? []).some((x) => x.provider === 'custom_api' && /near/i.test(x.display_name ?? ''))).catch(() => false);
+    if (hasNear) list.unshift({ model: NEAR_MODEL, via: 'near' });
+    for (const [i, { model, via }] of list.entries()) {
       let jsonMode = true;
       let waited = false;
       for (;;) {
         try {
-          const res = await gateway.request('openrouter', 'POST', '/v1/chat/completions', {
+          const res = await gateway.request(via, 'POST', '/v1/chat/completions', {
             // Thinking models are asked to think briefly, so the answer isn't cut off.
-            json: { model, messages, temperature: 0.2, max_tokens: 4000, reasoning: { effort: 'low', exclude: true },
+            json: { model, messages, temperature: 0.2, max_tokens: 4000, ...(via === 'near' ? {} : { reasoning: { effort: 'low', exclude: true } }),
               ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) },
             // The fastest model gets a short limit, so a slow answer moves on to the next model.
-            timeoutMs: i === 0 ? 15_000 : 40_000,
+            timeoutMs: i === 0 ? 20_000 : 40_000,
           });
           const text = res?.choices?.[0]?.message?.content;
           return { value: validate(parseJson(text)), model };

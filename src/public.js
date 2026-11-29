@@ -4,8 +4,8 @@ import { TRY_EXAMPLES } from './trymode.js';
 import { flow } from './flow.js';
 
 const ONE_LINER = "Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.";
-const NAMES = { agentmail: 'AgentMail', openrouter: 'OpenRouter', openai: 'OpenAI', box: 'Box', slack_bot: 'Slack' };
-const JOBS = { agentmail: 'email', openrouter: 'writing', openai: 'writing', box: 'proof files', slack_bot: 'notices' };
+const NAMES = { agentmail: 'AgentMail', openrouter: 'OpenRouter', openai: 'OpenAI', box: 'Box', slack_bot: 'Slack', custom_api: 'NEAR AI' };
+const JOBS = { agentmail: 'email', openrouter: 'writing', openai: 'writing', box: 'proof files', slack_bot: 'notices', custom_api: 'writing' };
 
 export function connectorLine(providers) {
   const live = providers.filter((p) => NAMES[p]);

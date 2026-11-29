@@ -17,8 +17,9 @@ export function createGateway({ fetchImpl = fetch, now = Date.now } = {}) {
 
   async function baseUrl(provider) {
     // A connector can be granted or changed at any time, so a miss re-reads the list once.
-    const found = (await connections()).find((c) => c.provider === provider)
-      ?? (await connections({ fresh: true })).find((c) => c.provider === provider);
+    // 'near' is a custom API connector named NEAR AI; every other name is the provider itself.
+    const is = (c) => (provider === 'near' ? c.provider === 'custom_api' && /near/i.test(c.display_name ?? '') : c.provider === provider);
+    const found = (await connections()).find(is) ?? (await connections({ fresh: true })).find(is);
     if (!found) throw new Error(`${provider} is not connected`);
     return found.gateway_base_url;
   }
