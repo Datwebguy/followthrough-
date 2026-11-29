@@ -7,7 +7,7 @@ Deadline: before midnight PST, Sunday 29 Nov 2026 (30 Nov, 08:00 UTC).
 https://github.com/Datwebguy/followthrough-
 
 ## Demo
-Pitch video (YouTube): docs/demo/followthrough_pitch.mp4 (2 min, 1080p, light mode). Phone walkthrough: docs/demo/followthrough_demo.mp4 (84 s). Put the YouTube link here once it is uploaded.
+Pitch video: uploaded to YouTube (2 min, light mode). Put the YouTube link here once it is up. Phone walkthrough: docs/demo/followthrough_demo.mp4 (84 s).
 
 ## Description
 Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.

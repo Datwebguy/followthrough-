@@ -4,7 +4,7 @@ Tell Followthrough what you're owed or still waiting on, attach your proof, and 
 
 **App:** [followthrough-b65ln.sprites.app](https://followthrough-b65ln.sprites.app) · runs on one Fly.io Sprite
 
-**Videos:** [2-minute pitch](docs/demo/followthrough_pitch.mp4) · [84-second phone walkthrough](docs/demo/followthrough_demo.mp4)
+**Video:** [84-second phone walkthrough](docs/demo/followthrough_demo.mp4)
 
 ## Judges, start here (30 seconds, no account)
 
