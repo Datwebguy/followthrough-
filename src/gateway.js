@@ -6,8 +6,8 @@ const CACHE_MS = 5 * 60_000;
 export function createGateway({ fetchImpl = fetch, now = Date.now } = {}) {
   let cache = null;
 
-  async function connections() {
-    if (cache && now() - cache.at < CACHE_MS) return cache.list;
+  async function connections({ fresh = false } = {}) {
+    if (!fresh && cache && now() - cache.at < CACHE_MS) return cache.list;
     const res = await fetchImpl(`${ROOT}/list`);
     if (!res.ok) throw new Error(`The connector list could not be read (${res.status})`);
     const list = (await res.json()).connections ?? [];
@@ -16,7 +16,9 @@ export function createGateway({ fetchImpl = fetch, now = Date.now } = {}) {
   }
 
   async function baseUrl(provider) {
-    const found = (await connections()).find((c) => c.provider === provider);
+    // A connector can be granted or changed at any time, so a miss re-reads the list once.
+    const found = (await connections()).find((c) => c.provider === provider)
+      ?? (await connections({ fresh: true })).find((c) => c.provider === provider);
     if (!found) throw new Error(`${provider} is not connected`);
     return found.gateway_base_url;
   }
