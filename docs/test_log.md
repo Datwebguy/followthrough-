@@ -241,3 +241,7 @@ Owner decision: Followthrough is a product anyone can sign up to, not a single-o
 - Step 8: Box connector added by the owner. Through the gateway: folder created (HTTP 201), test upload (HTTP 201). Proof attached to the owner's case was copied to Box: `Followthrough / Appeal decision from X Support (1) / 1-email-to-x-support.jpg` (Box file 2622896380530). The Proof tab shows "In your Box". Result: passed.
 - Note: the Box connector does not allow deleting files, so the earlier test file `box-check.txt` in the Box root is left for the owner to remove.
 - The AgentMail webhook still needs adding in the AgentMail console (owner's login); until then the 30 minute check and "Check for a reply" pick replies up.
+
+## Demo recording (2026-11-29)
+- Recorded on the live site at phone size with Playwright, real flow, no edits to data: front page, Try it now, sign-in by emailed link (princeabel2000@gmail.com, read from the owner's Gmail with their go-ahead), a real case, the email written and approved, sent once to the owner's own address, a reply sent from the owner's Gmail, the reply explained ("X Support said they need the phone number linked to the account…"), a reply drafted for approval, proof copied to Box, the case list. `docs/demo/followthrough_demo.mp4`, 84 s.
+- Bug found while recording and fixed: replies from Gmail have message ids the AgentMail connector's path check refuses (403 "endpoint is not supported"). Replies are now read through their conversation (`/threads/<id>`), which works for any id. Test added; 99 passing; checkpoint v43.
