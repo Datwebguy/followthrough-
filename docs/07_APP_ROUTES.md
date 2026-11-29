@@ -36,6 +36,6 @@ Every page and action requires sign-in, except the sign-in pages and the two doo
 | Service | Calls |
 |---|---|
 | AgentMail | create inbox (once), list and get messages, get thread, create and send draft, send, reply, get attachment, update labels |
-| OpenRouter | chat completions with JSON output |
+| OpenAI | Responses API with JSON output |
 | Box | create folder, upload file, list folder items |
 | Slack | post message (optional) |

@@ -24,8 +24,10 @@ Every integration goes through a Sprites connector. No provider key is stored on
 
 **Base URL:** `https://api.agentmail.to/v0/`, reached through the gateway path.
 
-## 2. OpenRouter: writing and reading (core)
-**Connector:** OpenRouter, managed by Sprites or our own key.
+## 2. OpenAI: writing and reading (core)
+**Connector:** OpenAI, API key (bring your own). The catalog says it covers "OpenAI's Responses, Chat Completions and Embeddings APIs from a Sprite without an OpenAI key inside it." The owner's OpenAI key is pasted into the connector in the Fly.io dashboard, never on the Sprite.
+
+**Backup:** OpenRouter managed connector. It needs no account or key and is billed with the Sprites plan. Switch only if the OpenAI connector is unavailable.
 
 **What it does:**
 - Turns the user's one sentence into case details: who, what's owed, amount, dates and category.
@@ -34,7 +36,7 @@ Every integration goes through a Sprites connector. No provider key is stored on
 
 **What it never does:** decide dates, deadlines, status or whether to send. Plain code does that.
 
-**Call:** `POST /api/v1/chat/completions` through the gateway. We ask for structured JSON output and check it before using it.
+**Call:** the OpenAI Responses API (`POST /v1/responses`) through the gateway, with structured JSON output that we check before using. Confirm the exact gateway path in the connector's Gateway Playground.
 
 ## 3. Box: proof files (core, and a hackathon partner)
 **Connector:** Box, OAuth.

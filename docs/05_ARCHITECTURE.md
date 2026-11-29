@@ -14,14 +14,14 @@ https://<name>-<org>.sprites.app   (public URL, app has its own sign-in)
 |                                                                                      |
 |  Pages (server-rendered, phone first)                                                |
 |  Case engine (plain code): status, follow-up timers, deadlines                       |
-|  Writer (OpenRouter): read the sentence, draft emails, explain replies               |
+|  Writer (OpenAI): read the sentence, draft emails, explain replies               |
 |  Approval gate: nothing leaves without the user's OK                                 |
 |  Mail sync: pull new mail, skip held mail, match to cases                            |
 |  SQLite database on the Sprite disk                                                  |
 +---------------------------------------------------------------------------------------+
         |  every outside call goes through the Sprites gateway (no keys on the Sprite)
         v
-   AgentMail        OpenRouter        Box             Slack (optional)
+   AgentMail        OpenAI            Box             Slack (optional)
    (email)          (writing)         (proof files)   (notices)
 
 Outside callers that only wake the Sprite:

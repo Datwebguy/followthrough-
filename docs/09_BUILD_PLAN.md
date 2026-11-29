@@ -4,7 +4,7 @@ Each step has a proof. A step isn't finished until its proof is shown.
 
 ## Step 1: Sprite and connectors
 - Create the Sprite `followthrough` and give it the label `followthrough`.
-- Add connectors: AgentMail (own key), OpenRouter (managed or own key), Box (OAuth) and Slack Bot (optional). Grant each one the `followthrough` label.
+- Add connectors: AgentMail (own key), OpenAI (owner's key, pasted into the connector), Box (OAuth) and Slack Bot (optional). Grant each one the `followthrough` label.
 - Make the URL public.
 - **Proof:** from inside the Sprite, `curl -s https://api.sprites.dev/v1/gateway/list` shows each connector, and one real call works for each service.
 

@@ -11,7 +11,7 @@ Posting and submitting both need the owner's OK.
 6. Show the follow-up waiting for approval and a deadline warning.
 7. Show the proof in Box.
 8. End on the home screen: what needs you, what's waiting, what you've got back.
-9. Say once, briefly, that it runs on a Sprite, sleeps when idle, and uses AgentMail, OpenRouter and Box through connectors with no keys on the box.
+9. Say once, briefly, that it runs on a Sprite, sleeps when idle, and uses AgentMail, OpenAI and Box through connectors with no keys on the box.
 
 ## Share
 Post on X, Bluesky, LinkedIn or Reddit with the video and tag **@flydotio**.

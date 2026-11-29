@@ -68,7 +68,13 @@ Every link and document for this build. Read on Nov 29, 2026 unless noted.
 - Threaded conversations: https://docs.agentmail.to/knowledge-base/threaded-conversations
 - Console: https://console.agentmail.to
 
-## OpenRouter
+## OpenAI
+- API keys: https://platform.openai.com/api-keys
+- Responses API: https://platform.openai.com/docs/api-reference/responses
+- Structured outputs: https://platform.openai.com/docs/guides/structured-outputs
+- Models: https://platform.openai.com/docs/models
+
+## OpenRouter (backup)
 - Docs: https://openrouter.ai/docs
 - Chat completions API: https://openrouter.ai/docs/api-reference/chat-completion
 - Structured outputs: https://openrouter.ai/docs/features/structured-outputs
