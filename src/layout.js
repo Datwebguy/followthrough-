@@ -93,7 +93,7 @@ summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none}summary::-
 .side{display:none}
 .strip.four{grid-template-columns:repeat(4,1fr)}.strip.four b{font-size:20px}.strip.four span{font-size:11px}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
-.pick input{position:absolute;opacity:0;pointer-events:none}
+.pick{position:relative}.pick input{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 .pick span{display:inline-block;padding:8px 12px;border-radius:10px;border:1px solid var(--line-2);background:#fff;font-size:13.5px;font-weight:500;cursor:pointer}
 .pick input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
 .pick input:focus-visible+span{outline:3px solid #ffc4ab;outline-offset:2px}
