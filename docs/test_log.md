@@ -187,3 +187,20 @@ All HTTP 200. The longest first load was 1.15 s, after 15 minutes asleep. The 50
 
 ### Still to prove
 - A real reply from the owner's inbox arriving in the case through the doorbell or the 30 minute check.
+
+## Step 7: Follow-ups and deadlines (2026-11-29)
+
+### Automated (`npm test`, 79 passing; fixed test clock)
+- After the follow-up days pass with no reply, exactly one follow-up draft is prepared (not on day 6, yes after day 7, nothing more on later checks); the case moves to "Needs you"; the user gets one notice with a link to the case; nothing else is sent to the other side.
+- No follow-up when they replied after the last email. The interval can be changed per case (1 to 60 days); 0 is refused with a plain message.
+- A confirmed date within 5 days is warned about once ("in 4 days"), with a notice and a line on the case. Unconfirmed (suggested) dates and dates further away are not.
+- A notice that fails to send stays queued and is tried again on the next check with the same Idempotency-Key: sent exactly once.
+
+### Live, on the Sprite (checkpoint v26 first)
+- The owner's real case had its follow-up interval set to 0 for one check (the test step in `09_BUILD_PLAN.md`), then the tick doorbell was rung.
+- Result: a follow-up draft "Follow-up: appeal for X account @pure_licia" was written and is pending approval; the case moved to "Needs you"; event "No reply after 0 days. A follow-up is ready for you."; one notice "No reply yet: Appeal decision from X Support" was sent to the owner's sign-in address at 12:51:39 UTC (0 retries needed).
+- The interval was put back to 7 days.
+- The Railway 30 minute check also ran at 12:47 UTC ("done").
+
+### Still to prove
+- A live deadline warning on a real date within 5 days.
