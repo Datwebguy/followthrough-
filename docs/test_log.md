@@ -223,3 +223,10 @@ Owner decision: Followthrough is a product anyone can sign up to, not a single-o
 - A signed-out visitor is sent to sign-in for every page and sees nothing.
 - Limit: the 21st and 22nd new case in a day are refused with a plain message.
 - Sign-in: any address can sign up; the page is identical for new and known addresses; a code only signs in the address it was sent to; a nonsense address gets the same page and nothing is sent.
+
+## Front page and Try it now (2026-11-29), after studying Doppel
+- Signed-out visitors see a front page at `/` with live totals from the real database (cases started, emails sent, replies explained, follow-ups: counts only) and the live connectors read from the Sprites gateway (AgentMail, OpenRouter).
+- Try it now (`/try`): no account. The real writer reads the situation, writes the first email and explains a pasted reply. Nothing is sent, no account or case is created, runs are private to their link, limited per visitor, and deleted after 24 hours.
+- Automated: 92 tests passing (`test/try.test.js`, and the front page shows no private details).
+- Bug found live and fixed: the example buttons did nothing while the text box was empty (the browser's "required" check). Fixed with `formnovalidate`; checkpoint v30.
+- Live run on the public URL (phone size), using the approved example "I cancelled my subscription three months ago, but they are still charging me.": the email was ready in 7.6 s and a pasted reply was explained in 3.0 s. Screens: `docs/proof/design/live_front_and_try.png`.
