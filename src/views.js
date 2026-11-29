@@ -68,7 +68,7 @@ ${needName ? '<label for="your_name">Your name</label><p class="soft">Used to si
 <label for="category">Category</label><select id="category" name="category">${opt}</select>
 <label for="what_is_owed">What they owe you</label><input id="what_is_owed" name="what_is_owed" maxlength="200" value="${esc(c.what_is_owed)}">
 <div class="pair"><div><label for="amount">Amount</label><input id="amount" name="amount" inputmode="decimal" value="${c.amount ?? ''}"></div>
-<div><label for="currency">Currency</label><input id="currency" name="currency" maxlength="3" placeholder="GBP" value="${esc(c.currency ?? '')}"></div></div>
+<div><label for="currency">Currency</label><input id="currency" name="currency" maxlength="3" placeholder="e.g. USD" value="${esc(c.currency ?? '')}"></div></div>
 <h2>Important dates</h2>
 <p class="soft">Add the dates that matter, such as when you paid, cancelled or were promised something, and any deadline you know of.</p>
 ${rows}
