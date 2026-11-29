@@ -103,8 +103,11 @@ All HTTP 200. The longest first load was 1.15 s, after 15 minutes asleep. The 50
 - `tick.yml` pushed to `main` (owner's OK). Started once by hand from GitHub at 10:04 UTC: **success** in 7 s (the workflow fails on any error answer, so the doorbell accepted it). https://github.com/Datwebguy/followthrough-/actions/runs/46250489337
 - The first scheduled slot (10:07 UTC) did **not** run. GitHub skipped or delayed it, as other builders reported.
 - Railway was tried as a more reliable caller (owner's request): refused, "Free plan resource provision limit exceeded". Nothing was created there.
-- Next: a second caller (cron-job.org, free, or Railway after an upgrade), owner's choice.
+- Railway, again, inside the owner's existing project `greenlight` (owner's OK; nothing else there touched): a function `followthrough-tick`, cron `17,47 * * * *`, source in `scripts/railway_tick.ts`.
+  - Run when created, 10:42 UTC: Railway log "attempt 1: HTTP 202 {"ok":true,"started":true}"; the Sprite recorded a tick at 10:42:34.
+  - Railway's API tool failed to set the schedule directly ("updateVmCronSchedule is not a function"); staging the change and applying it worked. Only that one change was applied (checked first, marked not destructive).
+  - First scheduled slot (10:47) ran late: Railway logged HTTP 202; the Sprite recorded a tick at 11:00:21 that came from neither GitHub (no new runs) nor me.
+  - **11:17 slot: on schedule.** Sprite recorded a tick at 11:18:42; Railway logged "attempt 1: HTTP 202" at 11:18:49. Railway takes about 1.5 minutes to start the job.
+- GitHub scheduled slots 10:07, 10:37 and 11:07 did not run. GitHub stays as the backup only.
 
 ### Still to prove
-- The 30 minute check running on schedule from GitHub Actions. Blocked: scheduled workflows only run from the default branch, so `tick.yml` has to reach `main`.
-- cron-job.org as a second caller (owner action).
