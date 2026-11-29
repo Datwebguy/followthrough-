@@ -37,9 +37,11 @@ In the AgentMail console, add a webhook for the event `message.received` pointin
 `https://<your sprite url>/hooks/email`.
 
 ## 6. The 30 minute check
-The workflow `.github/workflows/tick.yml` calls `https://<your sprite url>/hooks/tick` every 30 minutes. The link is built in, and the repository variable `SPRITE_URL` overrides it. It is a URL, not a secret. GitHub only runs scheduled workflows from the default branch, so the workflow has to be on `main`.
+Two outside callers ring `https://<your sprite url>/hooks/tick` every 30 minutes. The link is not a secret, and the calls carry no data.
 
-GitHub sometimes skips scheduled runs. As a second caller, add a job at https://cron-job.org (free): address `https://<your sprite url>/hooks/tick`, method POST, every 30 minutes. Repeat calls are harmless, because only one check runs at a time and nothing is sent twice.
+**Railway (main caller).** A Railway Function (Bun, one file) that sends `POST` to the doorbell, retries up to 4 times, and exits. Cron schedule `17,47 * * * *`, restart policy Never. Ours is `followthrough-tick` inside the Railway project `greenlight`, because the free plan would not allow another project. The source is in `scripts/railway_tick.ts`. To change the link without editing code, set the variable `FOLLOWTHROUGH_TICK_URL` on that function.
+
+**GitHub Actions (backup).** `.github/workflows/tick.yml` at :07 and :37. The repository variable `SPRITE_URL` overrides the built-in link. GitHub only runs scheduled workflows from `main`, and it can skip runs.
 
 ## 6b. Sign-in
 On the Sprite, save the one address that can sign in and the public link:

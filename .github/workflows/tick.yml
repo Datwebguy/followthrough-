@@ -1,7 +1,6 @@
-# The Sprite can't wake itself on a timer, so this calls its doorbell every 30 minutes.
-# The call carries no data and the app ignores any body. It starts the mail check,
-# follow-ups and deadline checks. GitHub can skip scheduled runs, so cron-job.org
-# is set up as a second caller (see docs/13_SETUP.md).
+# Backup caller for the 30 minute check. The main caller is a Railway cron function
+# (see docs/13_SETUP.md), because GitHub can skip scheduled runs. The call carries no
+# data and the app ignores any body. It starts the mail, follow-up and deadline checks.
 name: tick
 
 on:

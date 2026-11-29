@@ -65,7 +65,11 @@ On the daily wake, deadlines inside their warning window (default 5 days before)
 The user records the outcome and, if it's money, the amount received. The case moves to Closed.
 
 ## Daily wake
-The Sprite can't wake itself on a timer. A scheduled job outside it calls `POST /hooks/tick` every 30 minutes. That catches any missed email doorbell, and deadline notices still go out only once. We'll use a scheduled GitHub Actions workflow in this repo, since a public link and a plain request are all it needs. The tick does nothing but start the checks.
+The Sprite can't wake itself on a timer. Two schedulers outside it call `POST /hooks/tick` every 30 minutes. That catches any missed email doorbell, and deadline notices still go out only once.
+- **Railway** (main): a cron function `followthrough-tick` in the owner's Railway project `greenlight`, at :17 and :47 past each hour. Railway runs on time.
+- **GitHub Actions** (backup): `.github/workflows/tick.yml` at :07 and :37. GitHub skipped its first scheduled slot on Nov 29, 2026, so it is only the backup.
+
+A public link and a plain request are all either needs. Calls carry no data, and repeat calls are harmless: one check runs at a time and nothing is sent twice. The tick does nothing but start the checks.
 
 ## Stack
 - Node.js 22, Hono (small web framework) and server-rendered HTML with a little plain JavaScript.
