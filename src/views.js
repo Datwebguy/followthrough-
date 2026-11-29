@@ -42,7 +42,7 @@ ${groups}
 export function newCasePage(s, { sentence = '', error = '' } = {}) {
   return page('New case', `<h1>What are you waiting on?</h1>
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
-<form class="card" method="post" action="/cases" enctype="multipart/form-data">${csrfField(s)}
+<form class="card" method="post" action="/cases" enctype="multipart/form-data" data-wait="Reading what you wrote. This can take up to half a minute.">${csrfField(s)}
 <label for="sentence">Describe it in a sentence or two</label>
 <textarea id="sentence" name="sentence" rows="4" required maxlength="2000" placeholder="For example: I cancelled my subscription three months ago, but they are still charging me.">${esc(sentence)}</textarea>
 <label for="proof">Attach your proof (optional)</label>

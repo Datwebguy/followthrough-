@@ -3,10 +3,12 @@
 export const CATEGORIES = ['subscriptions', 'refunds', 'payments', 'deposits', 'banking', 'insurance',
   'deliveries', 'warranties', 'services', 'applications', 'correspondence'];
 
+// Fastest first, measured on the Sprite on 2026-11-29. Free models share rate limits,
+// so the writer falls through to the next one when a model is busy.
 export const DEFAULT_MODELS = [
+  'baidu/ernie-5.5-flash-preview:free',
   'nvidia/nemotron-3.5-lightning:free',
   'nvidia/nemotron-3-ultra-550b-a55b:free',
-  'baidu/ernie-5.5-flash-preview:free',
   'google/gemma-4-31b-it:free',
   'google/gemma-4-26b-a4b-it:free',
 ];
@@ -64,7 +66,9 @@ export function createWriter({ gateway, models = () => DEFAULT_MODELS, log = con
       for (const jsonMode of [true, false]) {
         try {
           const res = await gateway.request('openrouter', 'POST', '/v1/chat/completions', {
-            json: { model, messages, temperature: 0.2, max_tokens: 1200, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) },
+            // Thinking models are asked to think briefly, so the answer isn't cut off.
+            json: { model, messages, temperature: 0.2, max_tokens: 4000, reasoning: { effort: 'low', exclude: true },
+              ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) },
           });
           const text = res?.choices?.[0]?.message?.content;
           return { value: validate(parseJson(text)), model };
