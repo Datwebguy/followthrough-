@@ -128,14 +128,13 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, connect
       <input type="hidden" name="email" value="${esc(email)}">
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="6-digit code" aria-label="6-digit code" style="font:600 22px var(--mono);letter-spacing:.3em;text-align:center">
       <button class="wide" type="submit">Sign in</button></form>`;
-    const steps = flow();
     const body = stage === 'sent'
       ? `<h1 style="margin-top:22px">Check your email</h1><div class="card"><p class="soft">If that address can sign in, a 6-digit code and a link are on their way. Each works once, for ${LINK_MINUTES} minutes.</p>${enter}</div>
 <p class="soft small"><a href="/signin">Send a new code</a></p>`
-      : `<p class="hero-t">Tell Followthrough what you're owed or still waiting on.</p>
-<p class="lead">Attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>
-${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
-<p class="soft small" style="text-align:center"><a href="/demo">How it works</a></p>`;
+      : `<h1 style="margin-top:28px">Sign in or create an account</h1>
+<p class="soft" style="margin-top:-4px">We email you a code. No password.</p>
+${err}<div class="card">${ask}</div>
+<a class="btn ghost wide" href="/try">Try it now, no account needed</a>`;
     const withError = stage === 'code-error'
       ? `<h1 style="margin-top:22px">Check your email</h1>${err}<div class="card">${enter}</div><p class="soft small"><a href="/signin">Send a new code</a></p>`
       : body;
