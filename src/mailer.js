@@ -33,8 +33,15 @@ export function createMailer({ gateway }) {
     const id = await inboxId();
     return (await gateway.request('agentmail', 'GET', `/v0/inboxes/${encodeURIComponent(id)}/messages?limit=${limit}`))?.messages ?? [];
   }
-  async function get(messageId) {
+  // Reads one message in full. Message ids from some senders (Gmail's contain "=" and "+") are refused
+  // by the connector's path check, so the message is read from its conversation, which always works.
+  async function get(messageId, threadId) {
     const id = await inboxId();
+    if (threadId) {
+      const t = await gateway.request('agentmail', 'GET', `/v0/inboxes/${encodeURIComponent(id)}/threads/${encodeURIComponent(threadId)}`);
+      const m = (t?.messages ?? []).find((x) => x.message_id === messageId);
+      if (m) return m;
+    }
     return gateway.request('agentmail', 'GET', `/v0/inboxes/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`);
   }
 

@@ -43,7 +43,7 @@ export function createMailSync({ db, mailer, writer, cases, drafts, now = Date.n
         added++;
         continue;
       }
-      const full = await mailer.get(id);
+      const full = await mailer.get(id, m.thread_id);
       const text = String(full?.extracted_text || full?.text || m.preview || '').replace(/\r\n/g, '\n').trim().slice(0, 20000);
       const row = db.prepare(`INSERT OR IGNORE INTO messages (case_id, direction, from_addr, to_addr, subject, text, agentmail_message_id, at)
         VALUES (?, 'in', ?, '', ?, ?, ?, ?)`).run(kase.id, from, full?.subject ?? m.subject ?? '', text, id, at);
