@@ -20,6 +20,9 @@ import { createNotify } from './notify.js';
 import { createTimers } from './timers.js';
 
 const SESSION_COOKIE = '__Host-ft';
+// Per person, so one account can't misuse the service or run up costs.
+const CASES_PER_DAY = 20;
+const WRITER_PER_HOUR = 30;
 const FORM_COOKIE = '__Host-ft-form';
 const here = dirname(fileURLToPath(import.meta.url));
 const appJs = readFileSync(join(here, 'assets', 'app.js'), 'utf8');
@@ -241,6 +244,9 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
     const form = c.get('form');
     const sentence = String(form.sentence ?? '').trim().slice(0, 2000);
     if (sentence.length < 10) return c.html(newCasePage(s, { sentence, error: 'Tell Followthrough a little more about what you are waiting on.', shell: shellFor(c, 'new') }));
+    if (!hit(db, `cases:user:${s.userId}`, CASES_PER_DAY, 86400, now())) {
+      return c.html(newCasePage(s, { sentence, error: "You've started the most cases allowed for today. Try again tomorrow.", shell: shellFor(c, 'new') }));
+    }
     const id = cases.start(s.userId, sentence);
     const problems = await storeProof(id, filesFrom(form));
     for (const p of problems) cases.event(id, 'proof_problem', `Not added: ${p}`);
@@ -251,6 +257,7 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
   app.post('/cases/:id/read', (c) => {
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
+    if (!hit(db, `writer:user:${kase.user_id}`, WRITER_PER_HOUR, 3600, now())) return c.redirect(`/cases/${kase.id}`, 303);
     if (!kase.details_confirmed && !kase.working) readCase(kase.id);
     return c.redirect(`/cases/${kase.id}`, 303);
   });
@@ -310,7 +317,7 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
   app.post('/cases/:id/draft', async (c) => {
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
-    if (kase.details_confirmed && !drafts.pendingFor(kase.id) && !kase.working) {
+    if (kase.details_confirmed && !drafts.pendingFor(kase.id) && !kase.working && hit(db, `writer:user:${kase.user_id}`, WRITER_PER_HOUR, 3600, now())) {
       const last = db.prepare('SELECT direction FROM messages WHERE case_id = ? ORDER BY at DESC LIMIT 1').pluck().get(kase.id);
       writeDraft(c.get('session').userId, kase.id, last === 'in' ? 'reply' : drafts.forCase(kase.id).some((d) => d.status === 'sent') ? 'follow_up' : 'first');
     }
@@ -335,7 +342,7 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
   app.post('/cases/:id/check', (c) => {
     const kase = caseOr404(c);
     if (!kase) return notFound(c);
-    jobs.ring('email');
+    if (hit(db, `check:user:${kase.user_id}`, 6, 60, now())) jobs.ring('email');
     return c.redirect(`/cases/${kase.id}?checked=1`, 303);
   });
 

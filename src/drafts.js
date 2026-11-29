@@ -3,6 +3,7 @@ import { iso, randomToken } from './util.js';
 const isEmail = (s) => /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(s ?? '');
 const newKey = () => `ft-${randomToken(18).replace(/[^A-Za-z0-9_-]/g, '')}`;
 const REPLY_DAYS = 14;
+export const SENDS_PER_DAY = 20; // emails a person can send in 24 hours
 
 // The approval gate. A draft goes out only when its owner approves it, and at most once:
 // the database moves it from "pending" to "approved" in one step that only one request can win,
@@ -59,6 +60,12 @@ export function createDrafts({ db, cases, writer, mailer, now = Date.now, log = 
     if (!d) return 'missing';
     const kase = cases.get(userId, d.case_id);
     if (!isEmail(kase.other_party_email)) return 'no_address';
+    const sentToday = db.prepare(`SELECT COUNT(*) FROM drafts d JOIN cases c ON c.id = d.case_id
+      WHERE c.user_id = ? AND d.status IN ('sent','approved') AND d.decided_at > ?`).pluck().get(userId, iso(now() - 86400_000));
+    if (sentToday >= SENDS_PER_DAY) {
+      db.prepare('UPDATE drafts SET error = ? WHERE id = ?').run("You've sent the most emails allowed today. It will be ready to send tomorrow.", id);
+      return 'limit';
+    }
     const won = db.prepare(`UPDATE drafts SET status = 'approved', decided_at = ?, to_addr = ?, error = NULL
       WHERE id = ? AND status = 'pending'`).run(iso(now()), kase.other_party_email, id).changes === 1;
     if (!won) return d.status === 'sent' ? 'already' : 'already';

@@ -24,7 +24,7 @@ export function makeApp({ owner = OWNER, publicUrl = 'https://app.example.test',
   const mailer = {
     send: async (m) => {
       if (m.subject === 'Your Followthrough sign-in') { mails.push(m); return {}; }
-      if (m.to === owner) { notices.push(m); return { message_id: `<n${notices.length}@test>` }; } // notices to the user themself
+      if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(m.to)) { notices.push(m); return { message_id: `<n${notices.length}@test>` }; } // notices to a user themself
       sends.push(m);
       if (sendResult) { const r = sendResult(m, sends.length); if (r instanceof Error) throw r; if (r) return r; }
       sendCount++;
@@ -91,10 +91,10 @@ export async function requestCode(ctx, email = OWNER) {
   return { res, form, mail: ctx.mails.at(-1) };
 }
 
-export async function signIn(ctx) {
-  const { form, mail } = await requestCode(ctx);
+export async function signIn(ctx, email = OWNER) {
+  const { form, mail } = await requestCode(ctx, email);
   const code = mail.text.match(/\b(\d{6})\b/)[1];
-  const res = await post(ctx.app, '/signin/code', { email: OWNER, code, csrf: form.csrf }, form.cookie);
+  const res = await post(ctx.app, '/signin/code', { email, code, csrf: form.csrf }, form.cookie);
   const session = cookieValue(res, '__Host-ft');
   return { res, session, cookie: `__Host-ft=${session}` };
 }
@@ -102,8 +102,8 @@ export async function signIn(ctx) {
 export { cookieValue };
 
 // Signs in and returns the cookie plus the CSRF token the pages carry.
-export async function signedIn(ctx) {
-  const { cookie } = await signIn(ctx);
+export async function signedIn(ctx, email = OWNER) {
+  const { cookie } = await signIn(ctx, email);
   const html = await (await ctx.app.request('/', { headers: { cookie } })).text();
   return { cookie, csrf: html.match(/name="csrf" value="([^"]+)"/)[1] };
 }

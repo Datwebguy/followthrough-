@@ -29,18 +29,23 @@ test('the owner gets one email with a code and a link', async () => {
   assert.ok(mail.idempotencyKey);
 });
 
-test('another address sees the same page and nothing is sent', async () => {
+test('anyone can sign up with their own email, and the page is the same for new and known addresses', async () => {
   const ctx = makeApp();
-  const mine = await requestCode(ctx, OWNER);
-  const other = await requestCode(makeApp(), STRANGER);
-  const otherCtx = makeApp();
-  const r = await requestCode(otherCtx, STRANGER);
-  assert.equal(otherCtx.mails.length, 0);
-  assert.equal(r.res.status, 200);
-  const a = norm(await mine.res.text()).replace(OWNER, '');
-  const b = norm(await r.res.text()).replace(STRANGER, '');
+  const known = await requestCode(ctx, OWNER);
+  const fresh = await requestCode(ctx, STRANGER);
+  assert.equal(ctx.mails.length, 2);
+  assert.equal(ctx.mails[1].to, STRANGER);
+  const a = norm(await known.res.text()).replace(OWNER, '');
+  const b = norm(await fresh.res.text()).replace(STRANGER, '');
   assert.equal(a, b);
-  assert.equal(other.mail, undefined);
+});
+
+test('a code only signs in the address it was sent to', async () => {
+  const ctx = makeApp();
+  const { form, mail } = await requestCode(ctx, OWNER);
+  const code = mail.text.match(/\b(\d{6})\b/)[1];
+  const res = await post(ctx.app, '/signin/code', { email: STRANGER, code, csrf: form.csrf }, form.cookie);
+  assert.equal(cookieValue(res, '__Host-ft'), null);
 });
 
 test('a code works once', async () => {
@@ -164,10 +169,11 @@ test('a session ends after 30 days', async () => {
   assert.equal(res.status, 303);
 });
 
-test('with no owner address saved, nobody can sign in and nothing is sent', async () => {
-  const ctx = makeApp({ owner: null });
-  await requestCode(ctx);
+test('a nonsense address gets the same page and nothing is sent', async () => {
+  const ctx = makeApp();
+  const r = await requestCode(ctx, 'not an email');
   assert.equal(ctx.mails.length, 0);
+  assert.match(await r.res.text(), /If that address can sign in/);
 });
 
 test('responses carry the safety headers', async () => {

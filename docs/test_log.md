@@ -204,3 +204,22 @@ All HTTP 200. The longest first load was 1.15 s, after 15 minutes asleep. The 50
 
 ### Still to prove
 - A live deadline warning on a real date within 5 days.
+
+## Accounts and isolation (2026-11-29)
+Owner decision: Followthrough is a product anyone can sign up to, not a single-owner app. Sign-in is open to any email; each account is private.
+
+### Code audit
+- Every case route loads the case with the signed-in person's id (`cases.get(userId, id)`); drafts with `drafts.owned(userId, id)`; proof with `cases.evidenceItem(userId, caseId, id)`. Anything else answers "not found".
+- Counts and lists (home, sidebar) are filtered by the signed-in person. The You page shows only their own name and email.
+- Background work (mail check, follow-ups, deadlines) works from the case itself: replies are matched to a case by conversation, and notices go to that case's owner only.
+- Sessions and CSRF tokens are per person; one person's token is refused on another's session.
+
+### Automated (`npm test`, 88 passing), `test/isolation.test.js` with two signed-in accounts
+- B opens 12 pages (home and tabs, new, You, every case tab, edit, proof file): none shows any of A's title, party, email, owed text, reply text, proof name or A's address; case pages answer 404.
+- B tries 9 actions on A's case and drafts (details, write, read, check, approve, edit, drop, retry, add proof): all 404, and the database and send count are unchanged.
+- Each person's CSRF token is refused on the other's session.
+- A's notices go only to A; B receives none.
+- B's own case never appears for A, and A's never for B.
+- A signed-out visitor is sent to sign-in for every page and sees nothing.
+- Limit: the 21st and 22nd new case in a day are refused with a plain message.
+- Sign-in: any address can sign up; the page is identical for new and known addresses; a code only signs in the address it was sent to; a nonsense address gets the same page and nothing is sent.

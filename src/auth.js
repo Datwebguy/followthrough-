@@ -1,6 +1,5 @@
 import { sha256, randomToken, randomCode, safeEqual, iso } from './util.js';
 import { hit } from './ratelimit.js';
-import { getSetting } from './settings.js';
 
 export const LINK_MINUTES = 15;
 const LINK_MS = LINK_MINUTES * 60_000;
@@ -8,7 +7,7 @@ const SESSION_MS = 30 * 24 * 3600_000;
 const MAX_WRONG_CODES = 5;
 const EMAILS_PER_HOUR = 3;       // per address
 const REQUESTS_PER_HOUR_IP = 10; // per visitor
-const REQUESTS_PER_HOUR_ALL = 20;
+const REQUESTS_PER_HOUR_ALL = 120; // across everyone, so the sign-in email can't be used to flood
 const TRIES_PER_HOUR_IP = 20;
 
 export function normaliseEmail(value) {
@@ -16,20 +15,18 @@ export function normaliseEmail(value) {
   return s.length <= 254 && /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(s) ? s : null;
 }
 
-// Sign-in by email code or one-time link. Only the address saved as the owner can sign in.
-// Codes, links and sessions are stored only as SHA-256 hashes.
+// Sign-in by email code or one-time link. Anyone can create an account with their own email;
+// each account sees only its own cases. Codes, links and sessions are stored only as SHA-256 hashes.
 export function createAuth({ db, now = Date.now }) {
-  const owner = () => normaliseEmail(getSetting(db, 'owner_email'));
 
-  // Returns what to email, or null. The caller shows the same page either way,
-  // so nobody can learn which address is allowed.
+  // Returns what to email, or null when a limit is reached. The caller shows the same page
+  // either way, so nobody can learn whether an address already has an account.
   function startSignIn(emailInput, visitor = 'unknown') {
     const t = now();
     const email = normaliseEmail(emailInput);
     if (!hit(db, `signin:visitor:${visitor}`, REQUESTS_PER_HOUR_IP, 3600, t)) return null;
     if (!hit(db, 'signin:all', REQUESTS_PER_HOUR_ALL, 3600, t)) return null;
-    const allowed = owner();
-    if (!email || !allowed || email !== allowed) return null;
+    if (!email) return null;
 
     const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email)
       ?? { id: db.prepare('INSERT INTO users (email, created_at) VALUES (?, ?)').run(email, iso(t)).lastInsertRowid };
@@ -64,8 +61,7 @@ export function createAuth({ db, now = Date.now }) {
     if (!hit(db, `signin:tries:${visitor}`, TRIES_PER_HOUR_IP, 3600, t)) return null;
     const email = normaliseEmail(emailInput);
     const code = String(codeInput ?? '').replace(/\D/g, '');
-    const allowed = owner();
-    if (!email || !allowed || email !== allowed || code.length !== 6) return null;
+    if (!email || code.length !== 6) return null;
     // Every code sent in the last 15 minutes and not yet used still works, so asking
     // for a new one doesn't break the code already in the inbox.
     const live = db.prepare(`SELECT l.* FROM sign_in_links l JOIN users u ON u.id = l.user_id
