@@ -206,6 +206,8 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
     return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId), { tab, shell: shellFor(c, 'cases'), draftFor }));
   });
 
+  app.get('/cases', (c) => c.redirect('/', 303));
+
   app.get('/new', (c) => c.html(newCasePage(c.get('session'), { shell: shellFor(c, 'new') })));
 
   app.get('/settings', (c) => {
@@ -387,6 +389,11 @@ ${steps}${err}<div class="card"><h2>Sign in</h2>${ask}</div>
   }
   doorbell('email', 30);
   doorbell('tick', 6);
+
+  // Any other address: a plain page that leads back, never a bare error.
+  app.notFound((c) => c.html(page('Not found', `<h1 style="margin-top:22px">This page doesn't exist</h1>
+<p class="soft">The link may be old or mistyped.</p><a class="btn wide" href="/">Go to your cases</a>`,
+    { shell: c.get('session') ? shellFor(c, 'cases') : null, solo: true }), 404));
 
   app.idle = () => Promise.all([...running]);
   return app;

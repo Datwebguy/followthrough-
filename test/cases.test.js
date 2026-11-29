@@ -177,3 +177,14 @@ test('each case tab opens and shows its part', async () => {
   assert.match(await get('?tab=details'), /Check the details/);
   assert.match(await get('?tab=nonsense'), /Check the details/); // unknown tab falls back to Now
 });
+
+test('unknown addresses show a page that leads back, not a bare error', async () => {
+  const ctx = makeApp();
+  const auth = await signedIn(ctx);
+  const res = await ctx.app.request('/no/such/page', { headers: { cookie: auth.cookie } });
+  assert.equal(res.status, 404);
+  assert.match(await res.text(), /Go to your cases/);
+  const cases = await ctx.app.request('/cases', { headers: { cookie: auth.cookie } });
+  assert.equal(cases.status, 303);
+  assert.equal(cases.headers.get('location'), '/');
+});
