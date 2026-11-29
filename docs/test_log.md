@@ -32,3 +32,14 @@ Live checks on the real Sprite. Date, result and output for each.
 
 ### Box
 - Not yet connected. Result: waiting on the connector. The upload check is still to do.
+
+## Step 2: App skeleton (2026-11-29)
+
+- `npm test`: 5 tests passed (migrations create all tables, run once and in order, a failing migration changes nothing, case status values are enforced, home page and health check answer).
+- Deploy: `scripts/deploy.sh` took checkpoint v5 first, then cloned the branch to `/home/sprite/followthrough`, ran `npm ci` and created the service `web` with `--http-port 8080`.
+- On the Sprite: `curl localhost:8080/healthz` returned `{"ok":true}` (HTTP 200) and the home page rendered.
+- Database on the Sprite disk: `/home/sprite/followthrough/data/followthrough.db`, migration `001_init.sql` applied, 11 tables.
+- `sprite-env services list` shows `web` running with `http_port` 8080.
+- The Sprite link, requested from outside, is sent to the Fly sign-in page (HTTP 302), because it is private for now.
+- Still to prove: opening the link after the Sprite has paused wakes the app. Needs the owner's phone (signed in to Fly) now, or the public link once sign-in exists in Step 3.
+- Note: the Sprite runs Node 24. The app works on Node 22 and 24 (`engines` is `>=22`).
