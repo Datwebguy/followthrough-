@@ -1,0 +1,19 @@
+{
+  "name": "followthrough",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "better-sqlite3": "^13.2.0",
+    "hono": "^4.13.23"
+  }
+}
