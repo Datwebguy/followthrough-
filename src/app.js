@@ -3,7 +3,9 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { page, esc } from './layout.js';
+import { page, esc, logo } from './layout.js';
+import { icon } from './icons.js';
+import { FONTS } from './fonts.js';
 import { createAuth, LINK_MINUTES } from './auth.js';
 import { hit } from './ratelimit.js';
 import { getSetting } from './settings.js';
@@ -20,7 +22,7 @@ const appJs = readFileSync(join(here, 'assets', 'app.js'), 'utf8');
 const cookieBase = { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' };
 
 // Pages anyone may open. Everything else needs a signed-in session.
-const OPEN_GET = (p) => p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js';
+const OPEN_GET = (p) => p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js' || p.startsWith('/assets/fonts/');
 const OPEN_POST = (p) => p === '/signin' || p === '/signin/code' || p === '/hooks/email' || p === '/hooks/tick';
 
 export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = Date.now, log = console.log }) {
@@ -57,10 +59,10 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
     await next();
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'no-referrer');
-    c.header('Cache-Control', 'no-store');
+    if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
     if (!c.res.headers.has('Content-Security-Policy')) {
       c.header('Content-Security-Policy',
-        "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     }
   });
 
@@ -104,9 +106,11 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
       <button class="wide" type="submit">Sign in</button></form>`;
     const body = stage === 'sent'
-      ? `<h1>Check your email</h1><div class="card"><p>If that address can sign in, a 6-digit code and a sign-in link are on their way. Each works once and lasts ${LINK_MINUTES} minutes.</p>${enter}</div>
+      ? `<h1>Check your email</h1><div class="card"><h2>${icon('mail')}Code sent</h2><p>If that address can sign in, a 6-digit code and a sign-in link are on their way. Each works once and lasts ${LINK_MINUTES} minutes.</p>${enter}</div>
          <p class="soft">Didn't get it? <a href="/signin">Ask for a new one</a>.</p>`
-      : `<h1>Sign in</h1><p class="lead">Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p>${err}<div class="card"><p class="soft small">We'll email you a code and a link. No password needed.</p>${ask}</div><p class="soft small"><a href="/demo">See how it works</a></p>`;
+      : `<section class="hero">${logo(48)}<h1>Followthrough</h1><p>Tell Followthrough what you're owed or still waiting on, attach your proof, and it manages the emails, replies, follow-ups and deadlines until there's an outcome.</p></section>
+${err}<div class="card"><h2>${icon('lock')}Sign in</h2><p class="soft small">We'll email you a code and a link. No password needed.</p>${ask}</div>
+<p class="soft small" style="text-align:center"><a href="/demo">See how it works</a></p>`;
     const withError = stage === 'code-error'
       ? `<h1>Check your email</h1>${err}<div class="card">${enter}</div><p class="soft"><a href="/signin">Ask for a new code</a>.</p>`
       : body;
@@ -172,7 +176,7 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
 
   app.get('/', (c) => {
     const s = c.get('session');
-    return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId)));
+    return c.html(homePage(s, cases.list(s.userId), cases.gotBack(s.userId), userName(s.userId)));
   });
 
   app.get('/new', (c) => c.html(newCasePage(c.get('session'))));
@@ -303,11 +307,10 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
   });
 
   // Public, and holds nothing private: only how it works.
-  app.get('/demo', (c) => c.html(page('How it works', `<h1>How Followthrough works</h1>
-<div class="card"><p>${esc(oneLiner)}</p></div>
-<div class="card"><h2>What it's for</h2>
+  app.get('/demo', (c) => c.html(page('How it works', `<section class="hero">${logo(48)}<h1>How Followthrough works</h1><p>${esc(oneLiner)}</p></section>
+<div class="card"><h2>${icon('inbox')}What it's for</h2>
 <p>Followthrough is for situations where someone owes you something or hasn't delivered what they promised. It might be money, a refund, a payment, a response, a decision, a service or an action.</p></div>
-<div class="card"><h2>How it goes</h2><ol>
+<div class="card"><h2>${icon('arrow-right')}How it goes</h2><ol>
 <li>Tell Followthrough what you're waiting on.</li>
 <li>Attach your proof.</li>
 <li>Followthrough prepares an email.</li>
@@ -315,9 +318,17 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, now = D
 <li>Followthrough reads the response, explains what they said and recommends the next step.</li>
 <li>If there's no response, it prepares another email for your approval. It also tracks relevant deadlines.</li>
 <li>You get an outcome.</li></ol></div>
-<p class="soft">Nothing is sent without your approval. <a href="/signin">Sign in</a></p>`)));
+<div class="card"><ul class="ticks small">
+<li>${icon('shield-check')}<span>Nothing is sent without your approval.</span></li>
+<li>${icon('mail')}<span>Emails go from Followthrough's own address.</span></li>
+<li>${icon('calendar')}<span>Replies, follow-ups and deadlines are tracked for you.</span></li></ul></div>
+<a class="btn wide" href="/signin">Sign in${icon('arrow-right')}</a>`)));
 
   app.get('/healthz', (c) => c.json({ ok: true }));
+  app.get('/assets/fonts/:name', (c) => {
+    const font = FONTS[c.req.param('name')];
+    return font ? c.body(font, 200, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=31536000, immutable' }) : c.text('Not found', 404);
+  });
   app.get('/assets/app.js', (c) => c.body(appJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }));
 
   // --- doorbells: take no input, only start a check ------------------------------------

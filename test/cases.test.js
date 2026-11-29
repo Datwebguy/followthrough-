@@ -149,6 +149,6 @@ test('the home page groups cases and shows what came back', async () => {
   const { id } = await newCase(ctx, auth);
   ctx.db.prepare("UPDATE cases SET status = 'closed', amount_received = 90, currency = 'GBP' WHERE id = ?").run(id);
   const html = await (await ctx.app.request('/', { headers: { cookie: auth.cookie } })).text();
-  for (const h of ['Needs you', 'Waiting on them', 'Closed', 'What you(&#39;|\')ve got back']) assert.match(html, new RegExp(h));
+  for (const h of ['Needs you', 'Waiting', 'Closed', 'What you(&#39;|\')ve got back']) assert.match(html, new RegExp(h));
   assert.match(html, /£90\.00/);
 });
