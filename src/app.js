@@ -426,9 +426,9 @@ ${err}<div class="card">${ask}</div>
     const v = { who: f('who', 80), their_email: f('their_email', 120).toLowerCase(), owed: f('owed', 20), amount: f('amount', 20), happened: f('happened', 800), name: f('name', 60) };
     const owedText = Object.fromEntries(OWED)[v.owed] ?? '';
     // An example is used as it is; otherwise the labelled fields become one plain description.
-    const sentence = f('example', 1000) || [v.who && owedText ? `${v.who} owes me ${owedText.toLowerCase()}.` : '', v.amount ? `The amount is ${v.amount}.` : '', v.happened].filter(Boolean).join(' ');
+    const sentence = f('example', 1000) || [v.who && owedText ? `I am waiting on ${v.who} for ${owedText.toLowerCase()}.` : '', v.amount ? `The amount is ${v.amount}.` : '', v.happened].filter(Boolean).join(' ');
     if (!f('example', 1000) && (!v.who || v.happened.length < 5)) {
-      return c.html(tryStartPage({ formToken: tryForm(c), v, error: 'Fill in who owes you and what happened.' }));
+      return c.html(tryStartPage({ formToken: tryForm(c), v, error: 'Fill in who you are waiting on and what happened.' }));
     }
     const email = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(v.their_email) ? v.their_email : '';
     const r = tryMode.start(sentence, v.name, visitor(c), f('example', 1000) ? {} : { other_party: v.who, other_party_email: email });

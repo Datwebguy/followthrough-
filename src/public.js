@@ -35,9 +35,9 @@ export function tryStartPage({ formToken, v = {}, error = '' }) {
 <p class="soft" style="margin-top:-6px">See the email Followthrough writes for you, and how it reads their reply. Nothing is sent.</p>
 ${error ? `<p class="note">${esc(error)}</p>` : ''}
 <form class="card" method="post" action="/try" data-wait="Starting.">${hidden}
-<label for="who">Who owes you?</label><input id="who" name="who" maxlength="80" required placeholder="A company or a person" value="${esc(v.who)}">
+<label for="who">Who are you waiting on?</label><input id="who" name="who" maxlength="80" required placeholder="A company or a person" value="${esc(v.who)}">
 <label for="their_email">Their email <span class="soft" style="font-weight:400">(optional)</span></label><input id="their_email" name="their_email" type="email" maxlength="120" placeholder="Nothing is sent" value="${esc(v.their_email)}">
-<label>What do they owe you?</label><div class="picks">${owed}</div>
+<label>What are you waiting for?</label><div class="picks">${owed}</div>
 <label for="amount">Amount <span class="soft" style="font-weight:400">(optional)</span></label><input id="amount" name="amount" maxlength="20" placeholder="e.g. 49.99 USD" value="${esc(v.amount)}">
 <label for="happened">What happened?</label><textarea id="happened" name="happened" required maxlength="800" rows="3" style="min-height:90px" placeholder="e.g. I cancelled in August but they still charge me every month.">${esc(v.happened)}</textarea>
 <input name="name" maxlength="60" placeholder="Your first name, to sign the email (optional)" value="${esc(v.name)}">
@@ -52,7 +52,7 @@ export function tryRunPage({ run, formToken, token }) {
   const ex = run.explanation ? JSON.parse(run.explanation) : null;
   const hidden = `<input type="hidden" name="csrf" value="${esc(formToken)}">`;
   const busy = (t) => `<div class="card busy"><span class="spin" role="status" aria-label="Working"></span><div><b>${t}</b><div class="soft small">A few seconds. This page updates by itself.</div></div></div>`;
-  const facts = details ? [['Who', details.other_party], ['Their email', details.other_party_email], ['What they owe you', details.what_is_owed],
+  const facts = details ? [['Who', details.other_party], ['Their email', details.other_party_email], ['What you are waiting for', details.what_is_owed],
     ['Amount', details.amount === null ? '' : `${details.amount}${details.currency ? ` ${details.currency}` : ''}`], ...details.dates.map((d) => [d.label, d.date])]
     .filter(([, v]) => v).map(([k, v]) => `<div class="k"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('') : '';
   const prog = `<div class="prog">${[1, 2, 3].map((i) => `<i class="${(i === 1 && details) || (i === 2 && draft) || (i === 3 && ex) ? 'on' : ''}"></i>`).join('')}</div>

@@ -124,7 +124,7 @@ export function createCases({ db, now = Date.now }) {
   function close(userId, id, form) {
     const c = get(userId, id);
     if (!c) return { errors: ['That case could not be found.'] };
-    const result = { got: 'You got what you were owed.', part: 'You got part of it.', none: 'It ended without it.' }[form.result];
+    const result = { got: 'You got what you were waiting for.', part: 'You got part of it.', none: 'It ended without it.' }[form.result];
     if (!result) return { errors: ['Choose how it ended.'] };
     const note = String(form.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
     const text = String(form.amount_received ?? '').replace(/,/g, '').trim();

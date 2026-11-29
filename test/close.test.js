@@ -25,7 +25,7 @@ test('closing records the outcome and what came back, drops pending emails, and 
   const c = ctx.db.prepare('SELECT * FROM cases WHERE id = ?').get(id);
   assert.equal(c.status, 'closed');
   assert.equal(c.amount_received, 90);
-  assert.match(c.outcome, /You got what you were owed\. Refunded in full\./);
+  assert.match(c.outcome, /You got what you were waiting for\. Refunded in full\./);
   assert.equal(ctx.db.prepare("SELECT COUNT(*) FROM drafts WHERE case_id = ? AND status = 'pending'").pluck().get(id), 0);
   const done = await (await ctx.app.request('/?tab=closed', { headers: { cookie: auth.cookie } })).text();
   assert.match(done, /£90\.00/);

@@ -20,7 +20,7 @@ test('a visitor can try it with no account: it reads, writes the email, and expl
   assert.match(html, /Subscription refund/);
   assert.match(html, /To Acme Gym · billing@acme\.example/);
   const told = ctx.writerCalls.find((w) => w.sentence);
-  assert.equal(told.sentence, 'Acme Gym owes me a refund. The amount is 90 GBP. I cancelled in September but they still charge me.');
+  assert.equal(told.sentence, 'I am waiting on Acme Gym for a refund. The amount is 90 GBP. I cancelled in September but they still charge me.');
   assert.match(html, /The email it would send/);
   assert.match(html, /Sam/);
   const f2 = await tryForm(ctx.app);
@@ -55,7 +55,7 @@ test('the try form needs its token', async () => {
   assert.equal((await post(ctx.app, '/try', { example: 'a shop owes me money back' })).status, 403);
   const f = await tryForm(ctx.app);
   const missing = await post(ctx.app, '/try', { csrf: f.csrf, who: '', happened: '' }, f.cookie);
-  assert.match(await missing.text(), /Fill in who owes you/);
+  assert.match(await missing.text(), /Fill in who you are waiting on/);
 });
 
 test('the front page shows only totals, never anyone details', async () => {

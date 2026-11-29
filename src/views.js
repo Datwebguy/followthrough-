@@ -89,7 +89,7 @@ ${needName ? '<label for="your_name">Your name</label><input id="your_name" name
 <div class="pair"><div><label for="other_party">Who</label><input id="other_party" name="other_party" maxlength="120" value="${esc(c.other_party)}"></div>
 <div><label for="category">Type</label><select id="category" name="category">${opt}</select></div></div>
 <label for="other_party_email">Their email</label><input id="other_party_email" name="other_party_email" type="email" value="${esc(c.other_party_email)}">
-<label for="what_is_owed">What they owe you</label><input id="what_is_owed" name="what_is_owed" maxlength="200" value="${esc(c.what_is_owed)}">
+<label for="what_is_owed">What you are waiting for</label><input id="what_is_owed" name="what_is_owed" maxlength="200" value="${esc(c.what_is_owed)}">
 <div class="pair"><div><label for="amount">Amount</label><input id="amount" name="amount" inputmode="decimal" value="${c.amount ?? ''}"></div>
 <div><label for="currency">Currency</label><input id="currency" name="currency" maxlength="3" placeholder="e.g. USD" value="${esc(c.currency ?? '')}"></div></div>
 <label for="follow_up_days">Follow up after (days)</label><input id="follow_up_days" name="follow_up_days" inputmode="numeric" maxlength="2" value="${esc(c.follow_up_days ?? 7)}">
@@ -196,7 +196,7 @@ ${closeErrors.map((e) => `<p class="note">${esc(e)}</p>`).join('')}
 <label class="file">${icon('paperclip')}<span>Choose files</span><input name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx"></label>
 <button class="ghost wide" type="submit">${icon('plus')}Add proof</button></form>`;
   } else {
-    const facts = [['Who', c.other_party], ['Their email', c.other_party_email], ['Type', CATEGORY_LABEL[c.category]], ['What they owe you', c.what_is_owed], ['Amount', money(c.amount, c.currency)], ['Follow up after', `${c.follow_up_days} days`]]
+    const facts = [['Who', c.other_party], ['Their email', c.other_party_email], ['Type', CATEGORY_LABEL[c.category]], ['What you are waiting for', c.what_is_owed], ['Amount', money(c.amount, c.currency)], ['Follow up after', `${c.follow_up_days} days`]]
       .filter(([, v]) => v).map(([k, v]) => `<div class="k"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
     const dates = deadlines.map((d) => `<div class="k"><span>${esc(d.label)}</span><b>${esc(fmtDate(d.due_at))}</b></div>`).join('');
     body = (errors.length || editing || !c.details_confirmed)
