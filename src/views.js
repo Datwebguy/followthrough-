@@ -191,7 +191,7 @@ ${closeErrors.map((e) => `<p class="note">${esc(e)}</p>`).join('')}
       ? `<div class="card">${sent.map((m) => `<details><summary>${m.direction === 'out' ? 'You' : esc(c.other_party || 'Them')} · <span class="mono">${esc(fmtDate(m.at))}</span><div class="soft small" style="font-weight:500">${esc(m.subject)}</div></summary><pre class="mail" style="margin-top:8px">${esc(m.text)}</pre></details>`).join('')}</div>`
       : '<p class="soft small">No emails yet.</p>';
   } else if (t === 'proof') {
-    body = `<div class="card">${evidence.length ? evidence.map((e) => `<div class="k"><a href="/cases/${c.id}/proof/${e.id}">${icon('file-text')} ${esc(e.name)}</a><span class="mono">${esc(fmtDate(e.added_at, false))}</span></div>`).join('') : '<p class="soft small" style="margin:0">No proof yet.</p>'}</div>
+    body = `<div class="card">${evidence.length ? evidence.map((e) => `<div class="k"><a href="/cases/${c.id}/proof/${e.id}">${icon('file-text')} ${esc(e.name)}</a><span class="mono">${e.box_file_id ? 'In your Box' : esc(fmtDate(e.added_at, false))}</span></div>`).join('') : '<p class="soft small" style="margin:0">No proof yet.</p>'}</div>
 <form method="post" action="/cases/${c.id}/evidence" enctype="multipart/form-data">${csrfField(s)}
 <label class="file">${icon('paperclip')}<span>Choose files</span><input name="proof" type="file" multiple accept="image/*,application/pdf,.txt,.eml,.doc,.docx"></label>
 <button class="ghost wide" type="submit">${icon('plus')}Add proof</button></form>`;

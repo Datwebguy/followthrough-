@@ -35,7 +35,7 @@ const cookieBase = { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' };
 const OPEN_GET = (p) => p === '/' || p === '/try' || /^\/try\/[\w-]+$/.test(p) || p === '/signin' || p.startsWith('/signin/') || p === '/demo' || p === '/healthz' || p === '/assets/app.js' || p.startsWith('/assets/fonts/') || p === '/favicon.svg';
 const OPEN_POST = (p) => p === '/try' || /^\/try\/[\w-]+\/reply$/.test(p) || p === '/signin' || p === '/signin/code' || p === '/hooks/email' || p === '/hooks/tick';
 
-export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, connectors = async () => [], now = Date.now, log = console.log }) {
+export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, box = null, connectors = async () => [], now = Date.now, log = console.log }) {
   const auth = createAuth({ db, now });
   const cases = createCases({ db, now });
   const drafts = createDrafts({ db, cases, writer, mailer, now, log });
@@ -50,6 +50,7 @@ export function createApp({ db, jobs, mailer, lease, writer, uploadsDir, connect
   jobs.on('tick', () => timers.followUps());
   jobs.on('tick', () => timers.deadlines());
   jobs.on('tick', () => notify.retry());
+  if (box) jobs.on('tick', () => box.sync());
   const userName = (id) => db.prepare('SELECT name FROM users WHERE id = ?').pluck().get(id) ?? '';
 
   // Work for the writer runs in the background, holding the Sprite awake, so no page waits on it.
@@ -257,6 +258,7 @@ ${err}<div class="card">${ask}</div>
       else cases.addEvidence(caseId, saved);
     }
     if (files.length > 5) problems.push('Only the first 5 files were added.');
+    if (box) background('box-copy', () => box.sync());
     return problems;
   }
 

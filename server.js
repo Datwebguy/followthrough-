@@ -8,6 +8,7 @@ import { createMailer } from './src/mailer.js';
 import { createJobs } from './src/jobs.js';
 import { withLease } from './src/lease.js';
 import { createWriter } from './src/writer.js';
+import { createBox } from './src/box.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || join(here, 'data');
@@ -18,7 +19,8 @@ const gateway = createGateway();
 const mailer = createMailer({ gateway });
 const writer = createWriter({ gateway });
 const jobs = createJobs({ db, lease: withLease });
-const app = createApp({ db, jobs, mailer, writer, lease: withLease, uploadsDir: join(dataDir, 'uploads'),
+const box = createBox({ db, gateway });
+const app = createApp({ db, jobs, mailer, writer, box, lease: withLease, uploadsDir: join(dataDir, 'uploads'),
   connectors: async () => (await gateway.connections()).map((c) => c.provider) });
 
 // 0.0.0.0 so the Sprite's web address can reach it.
